@@ -8,6 +8,7 @@ A DeepSeek Harness Web plugin that makes each provider group in the composer's m
 - Every provider heading gets a uniform highlight background, separating it visually from the model rows.
 - Click a heading to collapse or expand that group temporarily. Each time the menu is reopened it resets: only the provider of the current model is expanded, all others collapsed.
 - Typing in the menu's search box opens every group, so a search still reaches every model.
+- The list starts at the very top on each open instead of jumping to the active model at the bottom; a "locate current model" button above the list expands the active provider, scrolls to the checked row and pulses it briefly.
 - The model-picker window is pinned to 300×400 px: choosing, folding, searching, or adding models never resizes it, and the list has no visible scrollbar.
 - The menu's own layout, rows, prices, badges, and selection behaviour are left untouched — the plugin only adds the fold.
 
