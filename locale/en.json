@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Model group folding",
+    "description": "Makes every provider group in the composer's model menu foldable: click a group's heading to collapse it, and it stays collapsed the next time the menu opens. The model you are using starts open and the other relay stations start closed; typing in the menu's search box opens every group so search still reaches every model. Nothing else in the menu changes, and turning the plugin off restores the plain list."
+  }
+}

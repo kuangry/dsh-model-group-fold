@@ -1,0 +1,439 @@
+/**
+ * Browser half of the model-group folding bundle: every provider group of the
+ * composer's model menu becomes foldable.
+ *
+ * The shipped picker draws one `[data-menu-group]` section per provider. A
+ * section's children are the pinned heading, then one `role="menuitemradio"`
+ * button per model. There is no slot between a heading and its rows, and
+ * replacing the seat would redraw the picker, so this bundle decorates the
+ * existing sections instead: a section is marked collapsible, and a collapsed
+ * section hides its rows through one stylesheet rule. No node is replaced,
+ * wrapped, or re-parented, and no text node is rewritten, so the shipped
+ * component keeps ownership of everything it renders.
+ *
+ * Two shipped behaviours need handling. A heading is a plain `div`, so the
+ * mousedown that precedes a click would blur the menu's focused row and close
+ * the menu; the capture listener keeps focus where it is. And hiding rows
+ * leaves them in the DOM, so the shipped keyboard handler still finds them in
+ * its `menuitemradio` query and would move the highlight onto an invisible
+ * row; the keydown listener therefore owns ArrowUp/ArrowDown while the model
+ * pane is open and walks only the rows that are actually rendered. Focus is
+ * what sets the shipped highlight state, so focusing a rendered row keeps the
+ * picker's highlight, scroll-into-view, and `aria-activedescendant` in step.
+ *
+ * Folding is operated with the mouse on a group heading. A search query expands
+ * every group, which also keeps every model reachable from the keyboard: the
+ * model pane focuses its search field on open.
+ */
+window.__ModuleLoader__.load({
+  id: 'dsh-model-group-fold',
+  factory(require) {
+    /** Package id, used as the stylesheet's plugin tag. */
+    const PACKAGE_ID = 'dsh-model-group-fold'
+    /** Stylesheet identity, so a second mount never stacks a second copy. */
+    const STYLE_ID = 'model-group-fold'
+    /**
+     * The model picker card is sized by content in the shipped UI; pin it so
+     * folding, searching, or choosing a model can never resize the window.
+     * The rows are then hidden without a scrollbar: only the groups that fit
+     * are drawn, and the rest stay reachable by typing in the search field.
+     *
+     * Every provider group is highlighted so headings read as a separate tier
+     * from model rows, and a fresh open starts with only the current provider
+     * expanded (the rest collapsed) regardless of the previous toggles.
+     */
+    const MENU_WIDTH_PX = 300
+    const MENU_HEIGHT_PX = 400
+    /** Marks a section whose rows can be hidden. */
+    const ATTR_COLLAPSIBLE = 'data-fold-collapsible'
+    /** Marks a section whose rows are hidden right now. */
+    const ATTR_COLLAPSED = 'data-fold-collapsed'
+    /** Marks the model-picker surface so the fixed-geometry CSS can find it. */
+    const ATTR_SURFACE = 'data-dsh-model-menu'
+    /** Marks a provider group so every heading reads as a tier above model rows. */
+    const ATTR_PROVIDER = 'data-fold-provider'
+    /** Marks a group initialized this time the menu was open; its fold is now
+     *  owned by the user until the menu closes and new sections mount. */
+    const ATTR_INIT = 'data-fold-init'
+    /** On the group container: a query is currently expanding every group. */
+    const ATTR_SEARCHING = 'data-fold-searching'
+    /** Remembers a group's fold state while a search temporarily opens it. */
+    const ATTR_PRESEARCH = 'data-fold-pre-search'
+
+    /**
+     * The only visual change: a disclosure triangle on a foldable heading, and
+     * hidden rows for a folded one. Row hiding targets direct `button`
+     * children, which is exactly the model rows, so the heading and its sticky
+     * sentinel stay untouched.
+     */
+    const CSS = `
+section[data-menu-group] > [data-menu-group-heading] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding-block: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+}
+/* Every provider heading is highlighted so it clearly reads as a separate tier
+   from the model rows; the whole list of groups is one uniform block. */
+section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08));
+  color: var(--dsw-alias-label-primary, inherit);
+  border-radius: var(--dsw-radius-md, 6px);
+  padding-inline: 10px;
+  /* Inset highlight: no negative margin, so the fill leaves breathing room
+     from the card edge like Linear / Raycast / Material menus do. */
+}
+section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
+  cursor: pointer;
+  user-select: none;
+}
+section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 0;
+  height: 0;
+  border-top: 5px solid currentColor;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  opacity: 0.6;
+}
+section[data-menu-group][data-fold-collapsible="1"][data-fold-collapsed="1"] > [data-menu-group-heading]::after {
+  transform: rotate(-90deg);
+}
+section[data-menu-group][data-fold-collapsed="1"] > button {
+  display: none;
+}
+/* Fixed model-picker geometry: only the model-picker surface, tagged by the
+   plugin when its model list mounts, is pinned; other dropdowns are untouched. */
+[${ATTR_SURFACE}] {
+  width: ${MENU_WIDTH_PX}px !important;
+  min-width: ${MENU_WIDTH_PX}px !important;
+  max-width: ${MENU_WIDTH_PX}px !important;
+  height: ${MENU_HEIGHT_PX}px !important;
+  min-height: ${MENU_HEIGHT_PX}px !important;
+  max-height: ${MENU_HEIGHT_PX}px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+[${ATTR_SURFACE}] [id$="-models"] {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+[${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
+  display: none !important;
+}
+/* Model rows have no persistent highlight: the shipped picker keeps a
+   data-highlighted row painted even after the mouse leaves, which reads as a
+   leftover selection. Only hover or real keyboard focus may paint a row.
+   NOTE: rows live under section[data-menu-group], so this must be a descendant
+   selector, not a direct-child one. */
+[${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+[${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:hover,
+[${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08)) !important;
+}
+`
+
+    /** Write an attribute only when it differs, so a pass can stay a no-op. */
+    const setAttribute = (element, name, value) => {
+      if (value === null) {
+        if (element.hasAttribute(name)) element.removeAttribute(name)
+        return
+      }
+      if (element.getAttribute(name) !== value) element.setAttribute(name, value)
+    }
+
+    /** Whether the element occupies layout; false for a hidden model row. */
+    const isRendered = (element) => element.getClientRects().length > 0
+
+    /** The model rows of one group, in catalog order. */
+    const rowsOf = (section) => [...section.children].filter(child => child.tagName === 'BUTTON')
+
+    /**
+     * Whether a section is a provider group of the model menu. Every model row
+     * wraps its label in a `data-provider-id` span, so a `MenuGroup` used by any
+     * other menu is left alone instead of growing a disclosure triangle.
+     */
+    const isProviderGroup = (rows) => rows.some(row => row.querySelector('[data-provider-id]') !== null)
+
+    /** The provider id of a group, read from a row's label wrapper. */
+    const providerKeyOf = (section, rows) => {
+      for (const row of rows) {
+        const label = row.querySelector('[data-provider-id]')
+        if (label !== null) {
+          const id = label.getAttribute('data-provider-id')
+          if (id !== null && id !== '') return id
+        }
+      }
+      const heading = section.querySelector(':scope > [data-menu-group-heading]')
+      return heading === null ? '' : (heading.textContent ?? '').trim()
+    }
+
+    /** The provider id of the model in use, which starts every group expanded. */
+    const currentProviderKey = (container) => {
+      const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      if (checked === null) return ''
+      const label = checked.querySelector('[data-provider-id]')
+      if (label === null) return ''
+      return label.getAttribute('data-provider-id') ?? ''
+    }
+
+    /** The menu card that owns a group container. */
+    const surfaceOf = (container) => container.parentElement
+
+    /** The search field of the menu that owns a group container. */
+    const searchOf = (container) => {
+      const surface = surfaceOf(container)
+      if (surface === null) return null
+      return surface.querySelector('input[role="searchbox"]') ?? surface.querySelector('input')
+    }
+
+    /** Whether a query is typed, which opens every group. */
+    const isForced = (container) => {
+      const search = searchOf(container)
+      return search !== null && search.value.trim() !== ''
+    }
+
+    /**
+     * Bring one open model menu in line with the fold policy: all provider
+     * groups highlighted, only the active provider expanded, every other one
+     * collapsed. A query temporarily opens everything so search still works.
+     * @param container - the `role="menu"` element holding the group sections.
+     */
+    const decorate = (container) => {
+      const forced = isForced(container)
+      const current = currentProviderKey(container)
+      const wasSearching = container.hasAttribute(ATTR_SEARCHING)
+      setAttribute(container, ATTR_SEARCHING, forced ? '' : null)
+      for (const section of container.querySelectorAll(':scope > [data-menu-group]')) {
+        const rows = rowsOf(section)
+        const collapsible = isProviderGroup(rows)
+        const key = collapsible ? providerKeyOf(section, rows) : ''
+        setAttribute(section, ATTR_COLLAPSIBLE, collapsible ? '1' : null)
+        setAttribute(section, ATTR_PROVIDER, collapsible ? '' : null)
+        // A newly mounted section is initialized once: only the active provider
+        // opens, every other one is folded. New sections mount every time the
+        // menu is opened, so this also gives the "reset on open" behaviour.
+        if (!section.hasAttribute(ATTR_INIT)) {
+          setAttribute(section, ATTR_INIT, '')
+          setAttribute(section, ATTR_COLLAPSED, collapsible && key !== current ? '1' : null)
+          continue
+        }
+        if (forced) {
+          // Search temporarily opens everything; remember the state just before
+          // it started so it can be restored when the query is cleared.
+          if (!wasSearching) setAttribute(section, ATTR_PRESEARCH, section.hasAttribute(ATTR_COLLAPSED) ? '1' : null)
+          setAttribute(section, ATTR_COLLAPSED, null)
+        } else if (wasSearching) {
+          setAttribute(section, ATTR_COLLAPSED, section.hasAttribute(ATTR_PRESEARCH) ? '1' : null)
+          setAttribute(section, ATTR_PRESEARCH, null)
+        }
+        // Otherwise leave the fold alone: it is the user's own toggle.
+      }
+    }
+
+    /** Mount the stylesheet, the observer and the four delegated listeners. */
+    const mount = () => {
+      if (typeof document === 'undefined') return () => {}
+      const style = document.createElement('style')
+      style.setAttribute('data-plugin', PACKAGE_ID)
+      style.setAttribute('data-plugin-css', STYLE_ID)
+      style.textContent = CSS
+      document.head.appendChild(style)
+
+      const state = { disposed: false, timer: null }
+
+      /** One pass over every open model menu. */
+      const run = () => {
+        if (state.disposed) return
+        const containers = new Set()
+        for (const section of document.querySelectorAll('[data-menu-group]')) {
+          const container = section.parentElement
+          if (container !== null && container.getAttribute('role') === 'menu') containers.add(container)
+        }
+        for (const container of containers) {
+          const surface = surfaceOf(container)
+          if (surface !== null) setAttribute(surface, ATTR_SURFACE, '')
+          decorate(container)
+        }
+      }
+
+      const schedule = () => {
+        if (state.disposed || state.timer !== null) return
+        state.timer = window.setTimeout(() => {
+          state.timer = null
+          run()
+        }, 24)
+      }
+
+      /** The group a foldable heading belongs to, or null. */
+      const foldableOf = (element) => {
+        const heading = element.closest('[data-menu-group-heading]')
+        if (heading === null) return null
+        const section = heading.parentElement
+        if (section === null || !section.hasAttribute(ATTR_COLLAPSIBLE)) return null
+        const container = section.parentElement
+        if (container === null || container.getAttribute('role') !== 'menu') return null
+        return { section, container }
+      }
+
+      /** Keep the row the keyboard is on: a heading is not a focusable node. */
+      const onMouseDown = (event) => {
+        const target = event.target
+        if (!(target instanceof Element)) return
+        if (foldableOf(target) === null) return
+        event.preventDefault()
+      }
+
+      /** Fold or unfold the group whose heading was clicked. */
+      const onClick = (event) => {
+        const target = event.target
+        if (!(target instanceof Element)) return
+        const foldable = foldableOf(target)
+        if (foldable === null) return
+        // While a query is typed every group is open; a toggle would be undone
+        // by the next pass, so it is ignored instead of flickering.
+        if (isForced(foldable.container)) return
+        const { section, container } = foldable
+        const collapsed = !section.hasAttribute(ATTR_COLLAPSED)
+        setAttribute(section, ATTR_COLLAPSED, collapsed ? '1' : null)
+        event.preventDefault()
+        event.stopPropagation()
+        // The row the keyboard is on may just have been hidden; hand it to a
+        // row that is still drawn, or back to the search field.
+        const active = document.activeElement
+        if (!(active instanceof Element) || !section.contains(active) || !collapsed) return
+        const search = searchOf(container)
+        if (search !== null) {
+          search.focus({ preventScroll: true })
+          return
+        }
+        const next = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')].find(isRendered)
+        if (next !== undefined) next.focus({ preventScroll: true })
+      }
+
+      /** Walk rendered model rows only, so a folded group is skipped. */
+      const onKeyDown = (event) => {
+        if (event.defaultPrevented || event.isComposing) return
+        const key = event.key
+        if (key !== 'ArrowDown' && key !== 'ArrowUp') return
+        const target = event.target
+        if (!(target instanceof Element)) return
+        const surface = target.closest('[id$="-menu"]')
+        if (surface === null) return
+        const container = surface.querySelector('[role="menu"][id$="-models"]')
+        if (container === null) return
+        // With nothing folded the shipped handler is already correct, so the
+        // keystroke is left to it.
+        if (container.querySelector(`[${ATTR_COLLAPSED}]`) === null) return
+        const rows = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')]
+        const rendered = rows.filter(isRendered)
+        if (rendered.length === 0) return
+        let at = rendered.indexOf(document.activeElement)
+        if (at < 0) {
+          const highlighted = rendered.find(row => row.hasAttribute('data-highlighted'))
+          const checked = rendered.find(row => row.getAttribute('aria-checked') === 'true')
+          const anchor = highlighted ?? checked
+          if (anchor !== undefined) at = rendered.indexOf(anchor)
+        }
+        const step = key === 'ArrowDown' ? 1 : -1
+        const next = at < 0
+          ? (step > 0 ? 0 : rendered.length - 1)
+          : (at + step + rendered.length) % rendered.length
+        const row = rendered[next]
+        if (row === undefined) return
+        event.preventDefault()
+        event.stopPropagation()
+        // Focusing the row is what tells the shipped picker which row is
+        // highlighted; the search field takes the keystrokes back afterwards.
+        row.focus({ preventScroll: true })
+        const search = surface.querySelector('input[role="searchbox"]')
+        if (search !== null && search !== document.activeElement) search.focus({ preventScroll: true })
+      }
+
+      /** A typed query reopens every group; clearing it restores the folds. */
+      const onInput = (event) => {
+        const target = event.target
+        if (!(target instanceof HTMLInputElement)) return
+        const surface = target.parentElement?.closest('[id$="-menu"]')
+        if (surface === null || surface === undefined) return
+        if (surface.querySelector('[role="menu"][id$="-models"]') === null) return
+        schedule()
+      }
+
+      const observer = new MutationObserver((records) => {
+        if (state.disposed) return
+        let relevant = false
+        let immediate = false
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (!(node instanceof Element)) continue
+            if (node.matches('[data-menu-group]') || node.querySelector('[data-menu-group]') !== null) {
+              immediate = true
+              break
+            }
+          }
+          if (immediate) break
+          const host = record.target instanceof Element ? record.target : record.target.parentElement
+          if (host !== null && host.closest('[data-menu-group]') !== null) relevant = true
+        }
+        if (!relevant && !immediate) return
+        // The batch that opens a menu is handled before the browser paints, so
+        // the list never flashes open and then collapses.
+        if (immediate) run()
+        else schedule()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+
+      document.addEventListener('mousedown', onMouseDown, true)
+      document.addEventListener('click', onClick, true)
+      document.addEventListener('keydown', onKeyDown, true)
+      document.addEventListener('input', onInput, true)
+      run()
+
+      // A handle for diagnosis from the page console; removed on disposal.
+      globalThis.__dshModelGroupFold = { decorate: run, request: schedule }
+
+      return () => {
+        state.disposed = true
+        if (state.timer !== null) window.clearTimeout(state.timer)
+        observer.disconnect()
+        document.removeEventListener('mousedown', onMouseDown, true)
+        document.removeEventListener('click', onClick, true)
+        document.removeEventListener('keydown', onKeyDown, true)
+        document.removeEventListener('input', onInput, true)
+        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}]`)) {
+          section.removeAttribute(ATTR_COLLAPSIBLE)
+          section.removeAttribute(ATTR_COLLAPSED)
+          section.removeAttribute(ATTR_PROVIDER)
+          section.removeAttribute(ATTR_INIT)
+          section.removeAttribute(ATTR_PRESEARCH)
+          section.removeAttribute(ATTR_SEARCHING)
+        }
+        for (const surface of document.querySelectorAll(`[${ATTR_SURFACE}]`)) surface.removeAttribute(ATTR_SURFACE)
+        style.remove()
+        if (globalThis.__dshModelGroupFold !== undefined) delete globalThis.__dshModelGroupFold
+      }
+    }
+
+    /** Register the decoration for the lifetime of this client entry. */
+    const apply = (ctx) => {
+      ctx.effect(mount, 'model-group-fold: model menu folding')
+    }
+
+    return { apply }
+  },
+})

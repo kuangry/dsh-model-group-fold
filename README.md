@@ -1,0 +1,31 @@
+# Model group folding
+
+A DeepSeek Harness Web plugin that makes each provider group in the composer's model menu foldable, so a relay station's model list stays closed until you open it.
+
+## What it does
+
+- Every provider group gets a disclosure triangle on its heading, even one holding a single model.
+- Every provider heading gets a uniform highlight background, separating it visually from the model rows.
+- Click a heading to collapse or expand that group temporarily. Each time the menu is reopened it resets: only the provider of the current model is expanded, all others collapsed.
+- Typing in the menu's search box opens every group, so a search still reaches every model.
+- The model-picker window is pinned to 300×400 px: choosing, folding, searching, or adding models never resizes it, and the list has no visible scrollbar.
+- The menu's own layout, rows, prices, badges, and selection behaviour are left untouched — the plugin only adds the fold.
+
+## Install
+
+```text
+# Clone, then add the local folder in DSH's plugin page or via the plugin manager
+git clone https://github.com/kry313/dsh-model-group-fold.git
+```
+
+Or add it from the DSH plugin page. Enable the bundle, then open the model menu in the composer.
+
+## Notes
+
+- Folding is mouse-driven: click a group heading. The arrow keys keep working as before and simply skip the models inside a collapsed group, and the search box still reaches every model.
+- The plugin decorates the existing menu instead of replacing the model button, so it does not change the menu's look and does not compete with other plugins that take over the model picker. Turning the plugin off restores the plain list.
+- Fold state lasts only for the current menu session and is not written to localStorage; reopening the menu restores the default.
+
+## License
+
+MIT
