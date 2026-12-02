@@ -87,8 +87,7 @@ window.__ModuleLoader__.load({
   font-weight: 600;
   line-height: 20px;
 }
-/* The accent is part of the section border, so it follows the same rounded
-   frame around the heading and models, including when the group is folded. */
+/* A single accent rail marks the provider group; the other edges stay quiet. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] {
   --dsh-fold-group-radius: var(--dsw-radius-md, 12px);
   box-sizing: border-box;
@@ -97,7 +96,8 @@ window.__ModuleLoader__.load({
   gap: 0 !important;
   padding: 0 !important;
   margin: 5px 4px 9px;
-  border: 3px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 70%, var(--dsw-alias-border-l1));
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
   border-radius: var(--dsh-fold-group-radius);
   background: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 88%, var(--dsw-alias-state-business-primary) 12%);
   background-clip: padding-box;
@@ -109,13 +109,13 @@ window.__ModuleLoader__.load({
   margin: 0;
   padding: 8px 10px;
   border: 0;
-  border-radius: calc(var(--dsh-fold-group-radius) - 3px) calc(var(--dsh-fold-group-radius) - 3px) 0 0;
+  border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
   background: var(--dsw-alias-menu-group-header-fill);
   color: var(--dsw-alias-label-primary);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
-  border-bottom-left-radius: calc(var(--dsh-fold-group-radius) - 3px);
-  border-bottom-right-radius: calc(var(--dsh-fold-group-radius) - 3px);
+  border-bottom-left-radius: calc(var(--dsh-fold-group-radius) - 1px);
+  border-bottom-right-radius: calc(var(--dsh-fold-group-radius) - 1px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "供应商";
