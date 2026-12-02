@@ -74,29 +74,34 @@ window.__ModuleLoader__.load({
      * sentinel stay untouched.
      */
     const CSS = `
-section[data-menu-group] > [data-menu-group-heading] {
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group] > [data-menu-group-heading] {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 5px;
-  min-height: 30px;
-  padding-block: 6px;
+  min-height: 32px;
+  margin: 2px 4px;
+  padding: 5px 8px;
+  border-radius: var(--dsw-radius-md, 6px);
   font-size: 15px;
   font-weight: 500;
   line-height: 20px;
 }
-/* Every provider heading is highlighted so it clearly reads as a separate tier
-   from the model rows; the whole list of groups is one uniform block. */
-section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08));
-  color: var(--dsw-alias-label-primary, inherit);
-  border-radius: var(--dsw-radius-md, 6px);
-  padding-inline: 10px;
-  /* Inset highlight: no negative margin, so the fill leaves breathing room
-     from the card edge like Linear / Raycast / Material menus do. */
+/* DSH provides a dedicated menu-group fill; it separates headings without
+   making every group look like a hovered model row. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
+  background: var(--dsw-alias-menu-group-header-fill);
+  color: var(--dsw-alias-label-primary);
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
   user-select: none;
+  transition: background-color 120ms ease;
+}
+@media (hover: hover) {
+  section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
   content: "";
@@ -107,7 +112,11 @@ section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:
   border-top: 5px solid currentColor;
   border-left: 4px solid transparent;
   border-right: 4px solid transparent;
-  opacity: 0.6;
+  opacity: 0.55;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:hover::after {
+  opacity: 0.9;
 }
 section[data-menu-group][data-fold-collapsible="1"][data-fold-collapsed="1"] > [data-menu-group-heading]::after {
   transform: rotate(-90deg);
@@ -139,40 +148,70 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
 }
-/* Locate-current button above the group list. */
+/* A quiet utility row above the model list, matching the picker's menu rows. */
 [${ATTR_SURFACE}] [${ATTR_LOCATE}] {
+  box-sizing: border-box;
   flex: none;
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 8px;
   width: 100%;
-  min-height: 30px;
-  margin: 0 0 4px;
-  padding: 5px 10px;
-  border: 1px solid var(--dsw-alias-border-secondary, rgba(255,255,255,0.12));
+  min-height: 32px;
+  margin: 2px 0 4px;
+  padding: 5px 8px;
+  border: 0;
   border-radius: var(--dsw-radius-md, 6px);
   background: transparent;
-  color: var(--dsw-alias-text-secondary, var(--dsw-alias-label-secondary, inherit));
+  color: var(--dsw-alias-label-secondary, inherit);
   font: inherit;
   font-size: 13px;
   line-height: 18px;
+  text-align: left;
   cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+[${ATTR_SURFACE}] [${ATTR_LOCATE}] [data-fold-locate-icon] {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--dsw-alias-label-tertiary, currentColor);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:hover {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,0.08));
-  color: var(--dsw-alias-text-primary, inherit);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary, inherit);
+}
+[${ATTR_SURFACE}] [${ATTR_LOCATE}]:hover [data-fold-locate-icon] {
+  color: var(--dsw-alias-label-secondary, currentColor);
+}
+[${ATTR_SURFACE}] [${ATTR_LOCATE}]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+}
+[${ATTR_SURFACE}] [${ATTR_LOCATE}]:active {
+  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover));
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:disabled {
   opacity: 0.45;
   cursor: default;
 }
-[${ATTR_SURFACE}] [${ATTR_FLASH}] {
+[${ATTR_SURFACE}] [${ATTR_FLASH}] > [data-menu-group-heading] {
   animation: dsh-fold-locate-flash 900ms ease-out;
 }
 @keyframes dsh-fold-locate-flash {
   0%, 100% { background: transparent; }
   15%, 55% { background: var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,0.14)) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [${ATTR_SURFACE}] [${ATTR_LOCATE}],
+  section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading],
+  section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
+    transition: none;
+  }
+  [${ATTR_SURFACE}] [${ATTR_FLASH}] > [data-menu-group-heading] {
+    animation: none;
+  }
 }
 /* Model rows have no persistent highlight: the shipped picker keeps a
    data-highlighted row painted even after the mouse leaves, which reads as a
@@ -307,7 +346,22 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       const button = document.createElement('button')
       button.type = 'button'
       button.setAttribute(ATTR_LOCATE, '')
-      button.textContent = '定位当前模型'
+      button.setAttribute('aria-label', '定位当前模型')
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      icon.setAttribute('viewBox', '0 0 24 24')
+      icon.setAttribute('aria-hidden', 'true')
+      icon.setAttribute('focusable', 'false')
+      icon.setAttribute('data-fold-locate-icon', '')
+      const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+      mark.setAttribute('d', 'M12 4v3m0 10v3M4 12h3m10 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z')
+      mark.setAttribute('fill', 'none')
+      mark.setAttribute('stroke', 'currentColor')
+      mark.setAttribute('stroke-width', '1.7')
+      mark.setAttribute('stroke-linecap', 'round')
+      icon.appendChild(mark)
+      const label = document.createElement('span')
+      label.textContent = '定位当前模型'
+      button.append(icon, label)
       container.parentElement.insertBefore(button, container)
       return button
     }
