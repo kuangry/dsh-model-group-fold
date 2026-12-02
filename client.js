@@ -89,9 +89,22 @@ window.__ModuleLoader__.load({
 }
 /* The provider is an explicit label, with an accent rail and the dedicated
    DSH group fill; model names remain ordinary, indented menu rows below it. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  padding: 0 !important;
+  margin: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md, 6px);
+  background: var(--dsw-alias-bg-module-platform);
+}
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
+  margin: 0;
   border-left: 3px solid var(--dsw-alias-state-business-primary);
-  background: var(--dsw-alias-menu-group-header-fill);
+  border-radius: 0;
+  background: transparent;
   color: var(--dsw-alias-label-primary);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
@@ -108,14 +121,6 @@ window.__ModuleLoader__.load({
 :lang(en) [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "PROVIDER";
   letter-spacing: 0.04em;
-}
-[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] {
-  width: calc(100% - 12px);
-  min-width: 0;
-  margin-inline-start: 12px;
-  padding-inline-start: 8px;
-  border-left: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 0 var(--dsw-radius-md, 6px) var(--dsw-radius-md, 6px) 0;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
@@ -250,25 +255,22 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08)) !important;
 }
-/* Join each provider's model rows into one inset card. The outside border is
-   continuous across rows; hover still highlights only the row under focus. */
+/* The provider heading and its model rows share the section's single frame.
+   The first model touches the heading; only model-to-model separators remain. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] {
-  width: calc(100% - 24px);
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
-  margin-inline: 12px;
-  padding-inline-start: 10px;
-  border-left: 1px solid var(--dsw-alias-border-l1);
-  border-right: 1px solid var(--dsw-alias-border-l1);
+  margin: 0;
+  padding-inline: 12px;
+  border: 0;
   border-radius: 0;
-  background: var(--dsw-alias-bg-module-platform) !important;
+  background: transparent !important;
 }
-[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:first-of-type {
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] + button[role="menuitemradio"] {
   border-top: 1px solid var(--dsw-alias-border-l1);
-  border-top-left-radius: var(--dsw-radius-md, 6px);
-  border-top-right-radius: var(--dsw-radius-md, 6px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:last-of-type {
-  border-bottom: 1px solid var(--dsw-alias-border-l1);
   border-bottom-left-radius: var(--dsw-radius-md, 6px);
   border-bottom-right-radius: var(--dsw-radius-md, 6px);
 }
