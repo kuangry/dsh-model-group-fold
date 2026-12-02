@@ -100,6 +100,10 @@ window.__ModuleLoader__.load({
   border-left: 3px solid var(--dsw-alias-state-business-primary);
   border-radius: var(--dsh-fold-group-radius);
   background: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 88%, var(--dsw-alias-state-business-primary) 12%);
+  /* Clip scrolling/hovering children to the rounded frame. Unlike overflow:
+     hidden, overflow: clip creates no scroll container, so the native sticky
+     heading keeps working and no covered corner turns square. */
+  overflow: clip;
   background-clip: padding-box;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent),
     0 3px 14px color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
