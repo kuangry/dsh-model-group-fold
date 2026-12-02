@@ -87,50 +87,61 @@ window.__ModuleLoader__.load({
   font-weight: 600;
   line-height: 20px;
 }
-/* The provider is an explicit label, with an accent rail and the dedicated
-   DSH group fill; model names remain ordinary, indented menu rows below it. */
+/* The accent is part of the section border, so it follows the same rounded
+   frame around the heading and models, including when the group is folded. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] {
+  --dsh-fold-group-radius: var(--dsw-radius-md, 12px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
-  margin: 4px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md, 6px);
-  background: var(--dsw-alias-bg-module-platform);
+  margin: 5px 4px 9px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 28%, var(--dsw-alias-border-l1));
+  border-left: 3px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 75%, var(--dsw-alias-border-l1));
+  border-radius: var(--dsh-fold-group-radius);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 3%, transparent);
+  background-clip: padding-box;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent),
+    0 3px 14px color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
+  min-height: 40px;
   margin: 0;
-  border-left: 3px solid var(--dsw-alias-state-business-primary);
-  border-radius: 0;
-  background: transparent;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
   color: var(--dsw-alias-label-primary);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
+  border-bottom-left-radius: calc(var(--dsh-fold-group-radius) - 1px);
+  border-bottom-right-radius: calc(var(--dsh-fold-group-radius) - 1px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "供应商";
   flex: none;
-  padding: 1px 4px;
-  border-radius: var(--dsw-radius-sm, 4px);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-secondary);
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
   font-size: 10px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   line-height: 14px;
 }
 :lang(en) [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "PROVIDER";
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]:hover {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
   user-select: none;
   transition: background-color 120ms ease;
-}
-@media (hover: hover) {
-  section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
   content: "";
@@ -444,20 +455,19 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 
       const state = { disposed: false, timer: null }
 
-      /** One pass over every open model menu. */
+      /** One pass over every mounted model-menu container, including empty results. */
       const run = () => {
         if (state.disposed) return
-        const containers = new Set()
-        for (const section of document.querySelectorAll('[data-menu-group]')) {
-          const container = section.parentElement
-          if (container !== null && container.getAttribute('role') === 'menu') containers.add(container)
-        }
+        const containers = document.querySelectorAll('[id$="-models"][role="menu"]')
         for (const container of containers) {
           const surface = surfaceOf(container)
           if (surface !== null) setAttribute(surface, ATTR_SURFACE, '')
           decorate(container)
-          if (surface !== null) {
+          if (surface === null) continue
+          if (container.querySelector(':scope > [data-menu-group]') !== null) {
             installLocateButton(surface, container, surface.querySelector(`[${ATTR_LOCATE}]`))
+          } else {
+            surface.querySelector(`[${ATTR_LOCATE}]`)?.remove()
           }
         }
       }
