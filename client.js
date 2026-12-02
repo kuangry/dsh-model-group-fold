@@ -59,6 +59,13 @@ window.__ModuleLoader__.load({
     const ATTR_SEARCHING = 'data-fold-searching'
     /** Remembers a group's fold state while a search temporarily opens it. */
     const ATTR_PRESEARCH = 'data-fold-pre-search'
+    /** On the group container: a fresh open should scroll the list to the top,
+     *  overriding the shipped picker's scroll-to-current-model on open. */
+    const ATTR_SCROLL_TOP = 'data-fold-scroll-top'
+    /** The locate-current-model control inserted above the group list. */
+    const ATTR_LOCATE = 'data-fold-locate'
+    /** Brief pulse on the row that was just located. */
+    const ATTR_FLASH = 'data-fold-locate-flash'
 
     /**
      * The only visual change: a disclosure triangle on a foldable heading, and
@@ -131,6 +138,41 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 }
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
+}
+/* Locate-current button above the group list. */
+[${ATTR_SURFACE}] [${ATTR_LOCATE}] {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 30px;
+  margin: 0 0 4px;
+  padding: 5px 10px;
+  border: 1px solid var(--dsw-alias-border-secondary, rgba(255,255,255,0.12));
+  border-radius: var(--dsw-radius-md, 6px);
+  background: transparent;
+  color: var(--dsw-alias-text-secondary, var(--dsw-alias-label-secondary, inherit));
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+}
+[${ATTR_SURFACE}] [${ATTR_LOCATE}]:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,0.08));
+  color: var(--dsw-alias-text-primary, inherit);
+}
+[${ATTR_SURFACE}] [${ATTR_LOCATE}]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+[${ATTR_SURFACE}] [${ATTR_FLASH}] {
+  animation: dsh-fold-locate-flash 900ms ease-out;
+}
+@keyframes dsh-fold-locate-flash {
+  0%, 100% { background: transparent; }
+  15%, 55% { background: var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,0.14)) !important; }
 }
 /* Model rows have no persistent highlight: the shipped picker keeps a
    data-highlighted row painted even after the mouse leaves, which reads as a
@@ -230,6 +272,15 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         if (!section.hasAttribute(ATTR_INIT)) {
           setAttribute(section, ATTR_INIT, '')
           setAttribute(section, ATTR_COLLAPSED, collapsible && key !== current ? '1' : null)
+          // First pass of a fresh open: the shipped picker scrolls the checked
+          // row into view, which would show the bottom of the list. Queue a
+          // scroll back to the top after layout, once for the whole container.
+          if (container.getAttribute(ATTR_SCROLL_TOP) === null) {
+            setAttribute(container, ATTR_SCROLL_TOP, '')
+            window.setTimeout(() => {
+              container.scrollTop = 0
+            }, 0)
+          }
           continue
         }
         if (forced) {
@@ -243,6 +294,37 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         }
         // Otherwise leave the fold alone: it is the user's own toggle.
       }
+    }
+
+    /**
+     Insert a "locate current model" button just above the group list. Since
+     folding hides the active model in its own group, this expands that group,
+     reveals the checked row, scrolls it into view and pulses it briefly.
+     */
+    const installLocateButton = (surface, container, locate) => {
+      if (locate !== null && locate.parentElement === container.parentElement) return locate
+      if (locate !== null) locate.remove()
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.setAttribute(ATTR_LOCATE, '')
+      button.textContent = '定位当前模型'
+      container.parentElement.insertBefore(button, container)
+      return button
+    }
+
+    /** Expand the active provider, reveal the checked row and pulse it. */
+    const locateCurrent = (container) => {
+      const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      if (checked === null) return
+      const section = checked.closest('[data-menu-group]')
+      if (section === null) return
+      setAttribute(section, ATTR_COLLAPSED, null)
+      setAttribute(section, ATTR_FLASH, '')
+      window.setTimeout(() => section.removeAttribute(ATTR_FLASH), 950)
+      // Two frames: one to apply the expansion, one to scroll after layout.
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        checked.scrollIntoView({ block: 'nearest' })
+      }))
     }
 
     /** Mount the stylesheet, the observer and the four delegated listeners. */
@@ -268,6 +350,9 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
           const surface = surfaceOf(container)
           if (surface !== null) setAttribute(surface, ATTR_SURFACE, '')
           decorate(container)
+          if (surface !== null) {
+            installLocateButton(surface, container, surface.querySelector(`[${ATTR_LOCATE}]`))
+          }
         }
       }
 
@@ -302,6 +387,14 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       const onClick = (event) => {
         const target = event.target
         if (!(target instanceof Element)) return
+        if (target.closest(`[${ATTR_LOCATE}]`) !== null) {
+          const surface = target.closest('[id$="-menu"]')
+          const container = surface?.querySelector('[role="menu"][id$="-models"]')
+          if (container instanceof Element) locateCurrent(container)
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
         const foldable = foldableOf(target)
         if (foldable === null) return
         // While a query is typed every group is open; a toggle would be undone
@@ -415,15 +508,18 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         document.removeEventListener('click', onClick, true)
         document.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('input', onInput, true)
-        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}]`)) {
+        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
           section.removeAttribute(ATTR_COLLAPSIBLE)
           section.removeAttribute(ATTR_COLLAPSED)
           section.removeAttribute(ATTR_PROVIDER)
           section.removeAttribute(ATTR_INIT)
           section.removeAttribute(ATTR_PRESEARCH)
           section.removeAttribute(ATTR_SEARCHING)
+          section.removeAttribute(ATTR_SCROLL_TOP)
+          section.removeAttribute(ATTR_FLASH)
         }
         for (const surface of document.querySelectorAll(`[${ATTR_SURFACE}]`)) surface.removeAttribute(ATTR_SURFACE)
+        for (const locate of document.querySelectorAll(`[${ATTR_LOCATE}]`)) locate.remove()
         style.remove()
         if (globalThis.__dshModelGroupFold !== undefined) delete globalThis.__dshModelGroupFold
       }
