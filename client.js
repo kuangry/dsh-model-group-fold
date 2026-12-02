@@ -78,20 +78,44 @@ window.__ModuleLoader__.load({
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 5px;
-  min-height: 32px;
-  margin: 2px 4px;
+  gap: 6px;
+  min-height: 34px;
+  margin: 3px 4px;
   padding: 5px 8px;
   border-radius: var(--dsw-radius-md, 6px);
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
 }
-/* DSH provides a dedicated menu-group fill; it separates headings without
-   making every group look like a hovered model row. */
+/* The provider is an explicit label, with an accent rail and the dedicated
+   DSH group fill; model names remain ordinary, indented menu rows below it. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
   background: var(--dsw-alias-menu-group-header-fill);
   color: var(--dsw-alias-label-primary);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
+  content: "供应商";
+  flex: none;
+  padding: 1px 4px;
+  border-radius: var(--dsw-radius-sm, 4px);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 14px;
+}
+:lang(en) [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
+  content: "PROVIDER";
+  letter-spacing: 0.04em;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] {
+  width: calc(100% - 12px);
+  min-width: 0;
+  margin-inline-start: 12px;
+  padding-inline-start: 8px;
+  border-left: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 0 var(--dsw-radius-md, 6px) var(--dsw-radius-md, 6px) 0;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
