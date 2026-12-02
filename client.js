@@ -250,6 +250,32 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08)) !important;
 }
+/* Join each provider's model rows into one inset card. The outside border is
+   continuous across rows; hover still highlights only the row under focus. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] {
+  width: calc(100% - 24px);
+  min-width: 0;
+  margin-inline: 12px;
+  padding-inline-start: 10px;
+  border-left: 1px solid var(--dsw-alias-border-l1);
+  border-right: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 0;
+  background: var(--dsw-alias-bg-module-platform) !important;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:first-of-type {
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-top-left-radius: var(--dsw-radius-md, 6px);
+  border-top-right-radius: var(--dsw-radius-md, 6px);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:last-of-type {
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  border-bottom-left-radius: var(--dsw-radius-md, 6px);
+  border-bottom-right-radius: var(--dsw-radius-md, 6px);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:hover,
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+}
 `
 
     /** Write an attribute only when it differs, so a pass can stay a no-op. */
