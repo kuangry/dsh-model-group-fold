@@ -15,7 +15,7 @@ A DeepSeek Harness Web plugin that makes each provider group in the composer's m
 
 ```text
 # Clone, then add the local folder in DSH's plugin page or via the plugin manager
-git clone https://github.com/kry313/dsh-model-group-fold.git
+git clone https://github.com/kuangry/dsh-model-group-fold.git
 ```
 
 Or add it from the DSH plugin page. Enable the bundle, then open the model menu in the composer.

@@ -15,7 +15,7 @@
 
 ```text
 # 克隆后在 DSH 插件页添加本地目录，或用包管理器添加
-git clone https://github.com/kry313/dsh-model-group-fold.git
+git clone https://github.com/kuangry/dsh-model-group-fold.git
 ```
 
 也可以在 DSH 的插件页里添加。启用后打开输入栏的模型菜单即可。
