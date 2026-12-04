@@ -66,6 +66,8 @@ window.__ModuleLoader__.load({
     const ATTR_LOCATE = 'data-fold-locate'
     /** Brief pulse on the row that was just located. */
     const ATTR_FLASH = 'data-fold-locate-flash'
+    /** Set by right-click: a provider group is parked at the bottom of the list. */
+    const ATTR_BOTTOM = 'data-fold-bottom'
 
     /**
      * The only visual change: a disclosure triangle on a foldable heading, and
@@ -181,12 +183,19 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 }
 [${ATTR_SURFACE}] [id$="-models"] {
   flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
   min-height: 0 !important;
   max-height: none !important;
   overflow-x: hidden !important;
   overflow-y: auto !important;
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
+}
+/* Right-clicked providers park below the others without changing DOM order,
+   so the shipped picker keeps ownership of the sections it rendered. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_BOTTOM}] {
+  order: 1;
 }
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
@@ -329,6 +338,21 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       return heading === null ? '' : (heading.textContent ?? '').trim()
     }
 
+    /**
+     * Restore the park-at-bottom state recorded for this surface in memory.
+     * It is intentionally not written to localStorage: fold state is
+     * per-session, and the shipped picker recreates the sections on every open.
+     * The WeakMap key survives those DOM swaps without leaking closed menus.
+     */
+    const bottomBySurface = new WeakMap()
+    const bottomKeysOf = (surface) => {
+      const existing = bottomBySurface.get(surface)
+      if (existing !== undefined) return existing
+      const created = new Set()
+      bottomBySurface.set(surface, created)
+      return created
+    }
+
     /** The provider id of the model in use, which starts every group expanded. */
     const currentProviderKey = (container) => {
       const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
@@ -364,6 +388,8 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       const forced = isForced(container)
       const current = currentProviderKey(container)
       const wasSearching = container.hasAttribute(ATTR_SEARCHING)
+      const surface = surfaceOf(container)
+      const bottomKeys = surface === null ? null : bottomKeysOf(surface)
       setAttribute(container, ATTR_SEARCHING, forced ? '' : null)
       for (const section of container.querySelectorAll(':scope > [data-menu-group]')) {
         const rows = rowsOf(section)
@@ -371,6 +397,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         const key = collapsible ? providerKeyOf(section, rows) : ''
         setAttribute(section, ATTR_COLLAPSIBLE, collapsible ? '1' : null)
         setAttribute(section, ATTR_PROVIDER, collapsible ? '' : null)
+        setAttribute(section, ATTR_BOTTOM, bottomKeys !== null && bottomKeys.has(key) ? '' : null)
         // A newly mounted section is initialized once: only the active provider
         // opens, every other one is folded. New sections mount every time the
         // menu is opened, so this also gives the "reset on open" behaviour.
@@ -502,6 +529,36 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         event.preventDefault()
       }
 
+      /** Right-click a provider heading to park or unpark it at the bottom. */
+      const onContextMenu = (event) => {
+        const target = event.target
+        if (!(target instanceof Element)) return
+        const foldable = foldableOf(target)
+        if (foldable === null) return
+        const { section, container } = foldable
+        const rows = rowsOf(section)
+        const key = providerKeyOf(section, rows)
+        if (key === '') return
+        if (isForced(container)) return
+        const surface = surfaceOf(container)
+        if (surface === null) return
+        const bottomKeys = bottomKeysOf(surface)
+        if (bottomKeys.has(key)) {
+          // Restore its original place; leave the fold as the user left it.
+          bottomKeys.delete(key)
+          setAttribute(section, ATTR_BOTTOM, null)
+        } else {
+          // Park it: fold the group and move it below the unparked ones.
+          bottomKeys.add(key)
+          setAttribute(section, ATTR_BOTTOM, '')
+          setAttribute(section, ATTR_COLLAPSED, '1')
+          const search = searchOf(container)
+          if (search !== null) search.focus({ preventScroll: true })
+        }
+        event.preventDefault()
+        event.stopPropagation()
+      }
+
       /** Fold or unfold the group whose heading was clicked. */
       const onClick = (event) => {
         const target = event.target
@@ -611,6 +668,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       observer.observe(document.body, { childList: true, subtree: true })
 
       document.addEventListener('mousedown', onMouseDown, true)
+      document.addEventListener('contextmenu', onContextMenu, true)
       document.addEventListener('click', onClick, true)
       document.addEventListener('keydown', onKeyDown, true)
       document.addEventListener('input', onInput, true)
@@ -624,13 +682,15 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         if (state.timer !== null) window.clearTimeout(state.timer)
         observer.disconnect()
         document.removeEventListener('mousedown', onMouseDown, true)
+        document.removeEventListener('contextmenu', onContextMenu, true)
         document.removeEventListener('click', onClick, true)
         document.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('input', onInput, true)
-        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
+        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_BOTTOM}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
           section.removeAttribute(ATTR_COLLAPSIBLE)
           section.removeAttribute(ATTR_COLLAPSED)
           section.removeAttribute(ATTR_PROVIDER)
+          section.removeAttribute(ATTR_BOTTOM)
           section.removeAttribute(ATTR_INIT)
           section.removeAttribute(ATTR_PRESEARCH)
           section.removeAttribute(ATTR_SEARCHING)
