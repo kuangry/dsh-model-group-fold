@@ -846,33 +846,50 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         click.stopPropagation()
       })
       menu.appendChild(action)
+      // The shipped picker closes on any document mousedown outside its card,
+      // so a click on this detached menu must not reach that listener, and
+      // must not move focus off the picker either.
+      const keepFocus = (pressed) => {
+        pressed.stopPropagation()
+        pressed.preventDefault()
+      }
+      menu.addEventListener('mousedown', keepFocus, true)
+      menu.addEventListener('pointerdown', keepFocus, true)
       document.body.appendChild(menu)
       const rect = menu.getBoundingClientRect()
       const left = Math.min(event.clientX, window.innerWidth - rect.width - 4)
       const top = Math.min(event.clientY, window.innerHeight - rect.height - 4)
       menu.style.left = `${Math.max(4, left)}px`
       menu.style.top = `${Math.max(4, top)}px`
-      action.focus({ preventScroll: true })
-      // Dismiss on the next click or Escape anywhere outside the menu.
-      // onOutside/onEscape are hoisted function declarations bound below; the
-      // timer is tracked so disposal can cancel it even at 0 ms.
+      // Deliberately no focus() here. The shipped picker closes itself from its
+      // own blur handler the moment focus leaves its card, so focusing this
+      // detached menu would dismiss the model list it belongs to. Focus stays
+      // on the picker's search field; Enter below still activates the action.
       const onOutside = (outside) => {
         if (menu.contains(outside.target)) return
         closeContextMenu()
       }
-      const onEscape = (escape) => {
-        if (escape.key !== 'Escape') return
-        closeContextMenu()
+      const onKey = (pressed) => {
+        if (pressed.key === 'Escape') {
+          pressed.preventDefault()
+          closeContextMenu()
+          return
+        }
+        if (pressed.key === 'Enter') {
+          pressed.preventDefault()
+          pressed.stopPropagation()
+          action.click()
+        }
       }
       contextMenuCleanup = () => {
         document.removeEventListener('pointerdown', onOutside, true)
-        document.removeEventListener('keydown', onEscape, true)
+        document.removeEventListener('keydown', onKey, true)
       }
       contextMenuTimer = later(() => {
         contextMenuTimer = null
         if (contextMenuCleanup === null) return
         document.addEventListener('pointerdown', onOutside, true)
-        document.addEventListener('keydown', onEscape, true)
+        document.addEventListener('keydown', onKey, true)
       }, 0)
     }
 
