@@ -629,6 +629,9 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         nested.setAttribute('data-menu-group', '')
         nested.setAttribute(ATTR_ARCHIVE_KEY, key)
         nested.setAttribute(ATTR_COLLAPSIBLE, '1')
+        // Archived providers start folded, so the archive group stays compact
+        // until one of them is opened on purpose.
+        nested.setAttribute(ATTR_COLLAPSED, '1')
         const nestedHeading = document.createElement('div')
         nestedHeading.setAttribute('data-menu-group-heading', '')
         nestedHeading.textContent = (section.querySelector('[data-menu-group-heading]')?.textContent ?? key).trim()
@@ -829,7 +832,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
     const openContextMenu = (event, section, container) => {
       closeContextMenu()
       const rows = rowsOf(section)
-      const key = providerKeyOf(section, rows)
+      const key = section.getAttribute(ATTR_ARCHIVE_KEY) ?? providerKeyOf(section, rows)
       if (key === '') return
       const menu = document.createElement('div')
       menu.setAttribute(ATTR_CONTEXT_MENU, '')
@@ -967,10 +970,11 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
           const foldable = foldableOf(target)
           if (foldable !== null) openContextMenu(event, foldable.section, foldable.container)
         } else {
-          // Right-click an archived provider to unarchive it from the menu.
+          // Right-clicking a provider inside the archive opens the same action
+          // menu, which offers "取消归档折叠"; it must not restore it silently.
           const nested = target.closest(`section[${ATTR_ARCHIVE_HEADER}] [data-menu-group][${ATTR_ARCHIVE_KEY}]`)
-          const key = nested?.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
-          if (key !== '') setArchived(key, false)
+          const container = archiveHeader.closest('[id$="-models"][role="menu"]')
+          if (nested !== null && container !== null) openContextMenu(event, nested, container)
         }
         event.preventDefault()
         event.stopPropagation()
@@ -1014,10 +1018,11 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         // model row so selecting a model from the archive still works.
         if (nested !== null) {
           if (heading === nested.firstElementChild) {
-            // Clicking a provider inside the archive restores it to the main
-            // list, matching the documented behaviour.
-            const key = nested.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
-            if (key !== '') setArchived(key, false)
+            // Clicking a provider inside the archive only folds or unfolds it,
+            // like any other provider heading. Restoring it is done from the
+            // right-click menu so a click can never eject it by accident.
+            const collapsed = !nested.hasAttribute(ATTR_COLLAPSED)
+            setAttribute(nested, ATTR_COLLAPSED, collapsed ? '1' : null)
           } else if (target.closest('button[role="menuitemradio"]') !== null) {
             const copy = target.closest('button[role="menuitemradio"]')
             const container = archiveHeader.closest('[id$="-models"][role="menu"]')
