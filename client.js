@@ -66,8 +66,20 @@ window.__ModuleLoader__.load({
     const ATTR_LOCATE = 'data-fold-locate'
     /** Brief pulse on the row that was just located. */
     const ATTR_FLASH = 'data-fold-locate-flash'
-    /** Set by right-click: a provider group is parked at the bottom of the list. */
-    const ATTR_BOTTOM = 'data-fold-bottom'
+    /** On a provider section: it is archived and parked in the archive group. */
+    const ATTR_ARCHIVED = 'data-fold-archived'
+    /** The synthetic heading that collects archived providers at the bottom. */
+    const ATTR_ARCHIVE_HEADER = 'data-fold-archive-header'
+    /** On a cloned row inside the archive group: its provider id. */
+    const ATTR_ARCHIVE_KEY = 'data-fold-archive-key'
+    /** On the synthetic archive group: the membership it was built for. */
+    const ATTR_ARCHIVE_SIGNATURE = 'data-fold-archive-signature'
+    /** The small right-click menu inserted at the document root. */
+    const ATTR_CONTEXT_MENU = 'data-fold-context-menu'
+    /** Persistent archive membership, keyed by stable provider id. */
+    const ARCHIVE_STORAGE_KEY = 'dsh-model-group-fold:archived-providers'
+    /** The synthetic group's own fold state, remembered per menu session only. */
+    const ATTR_ARCHIVE_OPEN = 'data-fold-archive-open'
 
     /**
      * The only visual change: a disclosure triangle on a foldable heading, and
@@ -192,10 +204,157 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
-/* Right-clicked providers park below the others without changing DOM order,
-   so the shipped picker keeps ownership of the sections it rendered. */
-[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_BOTTOM}] {
+/* Archived providers and their synthetic archive group sit below the rest,
+   without reordering the sections the shipped picker owns. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_ARCHIVED}],
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
   order: 1;
+}
+/* The synthetic archive group reuses the provider frame, with a muted accent. */
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
+  --dsh-fold-group-radius: var(--dsw-radius-md, 12px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0 !important;
+  padding: 0 !important;
+  margin: 5px 4px 9px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-left: 3px solid var(--dsw-alias-label-tertiary, var(--dsw-alias-border-l1));
+  border-radius: var(--dsh-fold-group-radius);
+  background: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 92%, var(--dsw-alias-label-tertiary) 8%);
+  overflow: clip;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading] {
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
+  background: var(--dsw-alias-menu-group-header-fill);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
+  border-radius: calc(var(--dsh-fold-group-radius) - 1px);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 0;
+  height: 0;
+  border-top: 5px solid currentColor;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  opacity: 0.55;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]:hover::after { opacity: 0.9; }
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading]::after {
+  transform: rotate(-90deg);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group] {
+  display: none;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading] {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > button[role="menuitemradio"] {
+  display: none;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 0;
+  height: 0;
+  border-top: 5px solid currentColor;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  opacity: 0.55;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover::after {
+  opacity: 0.9;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading]::after {
+  transform: rotate(-90deg);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding-inline: 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"] + button[role="menuitemradio"] {
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"]:hover,
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"]:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+}
+/* An archived provider lives only in the archive group; its original section
+   stays mounted (and keeps React's handlers) but is not drawn twice. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_ARCHIVED}] {
+  display: none !important;
+}
+/* The right-click action menu, appended to <body> so the picker's overflow
+   cannot clip it. */
+body > [${ATTR_CONTEXT_MENU}] {
+  position: fixed;
+  z-index: 2147483647;
+  min-width: 156px;
+  padding: 4px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: var(--dsw-radius-md, 8px);
+  background: var(--dsw-alias-bg-module-platform);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-body-m, 13px/1.4 inherit);
+}
+body > [${ATTR_CONTEXT_MENU}] button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+body > [${ATTR_CONTEXT_MENU}] button:hover,
+body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
+  background: var(--dsw-alias-interactive-bg-hover);
+  outline: none;
 }
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
@@ -312,6 +471,37 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       if (element.getAttribute(name) !== value) element.setAttribute(name, value)
     }
 
+    /**
+     * Timers and frames this plugin starts. They are tracked so disposal can
+     * cancel every one of them, including the delayed context-menu listeners
+     * and the two-frame scroll after "locate current model".
+     */
+    const pendingTimers = new Set()
+    const pendingFrames = new Set()
+    let pluginDisposed = false
+    const later = (fn, ms) => {
+      const id = window.setTimeout(() => {
+        pendingTimers.delete(id)
+        if (!pluginDisposed) fn()
+      }, ms)
+      pendingTimers.add(id)
+      return id
+    }
+    const laterFrame = (fn) => {
+      const id = requestAnimationFrame(() => {
+        pendingFrames.delete(id)
+        if (!pluginDisposed) fn()
+      })
+      pendingFrames.add(id)
+      return id
+    }
+    const cancelPending = () => {
+      for (const id of pendingTimers) window.clearTimeout(id)
+      pendingTimers.clear()
+      for (const id of pendingFrames) cancelAnimationFrame(id)
+      pendingFrames.clear()
+    }
+
     /** Whether the element occupies layout; false for a hidden model row. */
     const isRendered = (element) => element.getClientRects().length > 0
 
@@ -339,27 +529,153 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
     }
 
     /**
-     * Restore the park-at-bottom state recorded for this surface in memory.
-     * It is intentionally not written to localStorage: fold state is
-     * per-session, and the shipped picker recreates the sections on every open.
-     * The WeakMap key survives those DOM swaps without leaking closed menus.
+     * The archived provider ids persist in localStorage so "stored and unused"
+     * providers stay archived across sessions. If storage is unavailable
+     * (private mode, quota), memoryIds becomes authoritative for this session.
      */
-    const bottomBySurface = new WeakMap()
-    const bottomKeysOf = (surface) => {
-      const existing = bottomBySurface.get(surface)
-      if (existing !== undefined) return existing
-      const created = new Set()
-      bottomBySurface.set(surface, created)
-      return created
+    let memoryIds = null
+    const readArchived = () => {
+      if (memoryIds !== null) return new Set(memoryIds)
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(ARCHIVE_STORAGE_KEY) ?? '[]')
+        return new Set(Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : [])
+      } catch {
+        memoryIds = new Set()
+        return new Set(memoryIds)
+      }
+    }
+    const writeArchived = (ids) => {
+      memoryIds = new Set(ids)
+      try {
+        window.localStorage.setItem(ARCHIVE_STORAGE_KEY, JSON.stringify([...ids]))
+      } catch {
+        // Persistence unavailable: memoryIds remains authoritative this session.
+      }
     }
 
-    /** The provider id of the model in use, which starts every group expanded. */
+    /** Whether a provider id is archived. */
+    const isArchived = (key) => readArchived().has(key)
+
+    /**
+     * Persist an archive change, then re-decorate every open menu so the new
+     * membership is reflected without waiting for the next MutationObserver.
+     */
+    const setArchived = (key, archived) => {
+      const ids = readArchived()
+      if (archived) ids.add(key)
+      else ids.delete(key)
+      writeArchived(ids)
+      for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
+        decorate(container)
+      }
+    }
+
+    /**
+     * Replace the archive group for one menu. The synthetic section holds a
+     * compact list of archived provider headings and their model rows, copied
+     * from the shipped sections so the originals are never re-parented.
+     */
+    const installArchiveGroup = (container, sections, archived) => {
+      const old = container.querySelector(`section[${ATTR_ARCHIVE_HEADER}]`)
+      const active = sections
+        .map(section => ({ section, rows: rowsOf(section), key: providerKeyOf(section, rowsOf(section)) }))
+        .filter(entry => entry.key !== '' && archived.has(entry.key))
+
+      // Show archived rows in the shipped groups while a query is typed, so
+      // search still finds every model; otherwise hide them from the main list.
+      for (const { section } of active) {
+        // Search temporarily reveals archived providers in their original
+        // group; otherwise the CSS hides them so only the archive copy shows.
+        if (isForced(container)) {
+          setAttribute(section, ATTR_SEARCHING, '')
+          setAttribute(section, ATTR_ARCHIVED, null)
+        } else {
+          setAttribute(section, ATTR_SEARCHING, null)
+          setAttribute(section, ATTR_ARCHIVED, '')
+        }
+      }
+
+      // While a query is typed the archived providers are shown in their
+      // original groups above, so the synthetic copies must be removed or
+      // every archived model would appear twice in the search results.
+      if (isForced(container)) {
+        if (old !== null) old.remove()
+        return
+      }
+
+      // Include the cloned model rows in the signature: if a provider gains or
+      // loses a model, its stale copies would otherwise forward clicks by index
+      // to the wrong original row.
+      const signature = active
+        .map(({ key, rows }) => `${key}:${rows.map(row => row.getAttribute('id') ?? row.textContent ?? '').join('|')}`)
+        .join('\u0000')
+      if (old !== null && old.getAttribute(ATTR_ARCHIVE_SIGNATURE) === signature) return
+      if (old !== null) old.remove()
+      if (active.length === 0) return
+
+      const group = document.createElement('section')
+      group.setAttribute('data-menu-group', '')
+      group.setAttribute(ATTR_ARCHIVE_HEADER, '')
+      group.setAttribute(ATTR_ARCHIVE_SIGNATURE, signature)
+      const heading = document.createElement('div')
+      heading.setAttribute('data-menu-group-heading', '')
+      const label = document.createElement('span')
+      label.textContent = `归档折叠 (${active.length})`
+      heading.appendChild(label)
+      group.appendChild(heading)
+
+      for (const { key, rows, section } of active) {
+        const nested = document.createElement('section')
+        nested.setAttribute('data-menu-group', '')
+        nested.setAttribute(ATTR_ARCHIVE_KEY, key)
+        nested.setAttribute(ATTR_COLLAPSIBLE, '1')
+        const nestedHeading = document.createElement('div')
+        nestedHeading.setAttribute('data-menu-group-heading', '')
+        nestedHeading.textContent = (section.querySelector('[data-menu-group-heading]')?.textContent ?? key).trim()
+        nested.appendChild(nestedHeading)
+        for (const row of rows) {
+          const copy = row.cloneNode(true)
+          copy.removeAttribute('id')
+          copy.removeAttribute('data-highlighted')
+          copy.removeAttribute(ATTR_FLASH)
+          copy.setAttribute(ATTR_ARCHIVE_KEY, key)
+          nested.appendChild(copy)
+        }
+        group.appendChild(nested)
+      }
+
+      // Archive folding is owned by the plugin across redecorations in this
+      // menu, unlike shipped groups which reset on every fresh open.
+      const wasOpen = container.hasAttribute(ATTR_ARCHIVE_OPEN)
+      setAttribute(container, ATTR_ARCHIVE_OPEN, wasOpen ? '' : null)
+      if (!wasOpen && !isForced(container)) setAttribute(group, ATTR_COLLAPSED, '1')
+      else setAttribute(group, ATTR_COLLAPSED, null)
+      container.appendChild(group)
+    }
     const currentProviderKey = (container) => {
       const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
       if (checked === null) return ''
       const label = checked.querySelector('[data-provider-id]')
       if (label === null) return ''
       return label.getAttribute('data-provider-id') ?? ''
+    }
+
+    /**
+     * Map a cloned archive row back to the shipped row that owns React's
+     * focus/highlight handlers. Clones are inert; only the original row can
+     * tell the picker which model is highlighted.
+     */
+    const originalRowFor = (copy, container) => {
+      const key = copy.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
+      const nested = copy.closest(`section[${ATTR_ARCHIVE_KEY}]`)
+      if (nested === null || key === '') return null
+      const index = rowsOf(nested).indexOf(copy)
+      if (index < 0) return null
+      const original = [...container.querySelectorAll(':scope > [data-menu-group]')]
+        .find(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER)
+          && providerKeyOf(section, rowsOf(section)) === key)
+      if (original === undefined) return null
+      return rowsOf(original)[index] ?? null
     }
 
     /** The menu card that owns a group container. */
@@ -379,52 +695,59 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
     }
 
     /**
-     * Bring one open model menu in line with the fold policy: all provider
-     * groups highlighted, only the active provider expanded, every other one
-     * collapsed. A query temporarily opens everything so search still works.
-     * @param container - the `role="menu"` element holding the group sections.
+     * Bring one open model menu in line with the fold policy: provider groups
+     * highlighted, archived providers moved into the archive group, only the
+     * active provider expanded, every other one collapsed. A query temporarily
+     * opens everything so search still works.
      */
     const decorate = (container) => {
       const forced = isForced(container)
       const current = currentProviderKey(container)
       const wasSearching = container.hasAttribute(ATTR_SEARCHING)
+      const wasForced = wasSearching
+      const archived = readArchived()
       const surface = surfaceOf(container)
-      const bottomKeys = surface === null ? null : bottomKeysOf(surface)
       setAttribute(container, ATTR_SEARCHING, forced ? '' : null)
-      for (const section of container.querySelectorAll(':scope > [data-menu-group]')) {
+      const sections = [...container.querySelectorAll(':scope > [data-menu-group]')]
+        .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER))
+
+      // An archived section itself is left in place but hidden: its rows are
+      // moved into the synthetic archive group below, so the shipped picker
+      // still owns the original section and its model-row nodes.
+      for (const section of sections) {
         const rows = rowsOf(section)
-        const collapsible = isProviderGroup(rows)
-        const key = collapsible ? providerKeyOf(section, rows) : ''
-        setAttribute(section, ATTR_COLLAPSIBLE, collapsible ? '1' : null)
-        setAttribute(section, ATTR_PROVIDER, collapsible ? '' : null)
-        setAttribute(section, ATTR_BOTTOM, bottomKeys !== null && bottomKeys.has(key) ? '' : null)
-        // A newly mounted section is initialized once: only the active provider
-        // opens, every other one is folded. New sections mount every time the
-        // menu is opened, so this also gives the "reset on open" behaviour.
+        if (!isProviderGroup(rows)) continue
+        const key = providerKeyOf(section, rows)
+        setAttribute(section, ATTR_COLLAPSIBLE, '1')
+        setAttribute(section, ATTR_PROVIDER, '')
+        setAttribute(section, ATTR_ARCHIVED, archived.has(key) ? '' : null)
+      }
+
+      installArchiveGroup(container, sections, archived)
+
+      for (const section of sections) {
+        const rows = rowsOf(section)
+        if (!isProviderGroup(rows)) continue
+        const key = providerKeyOf(section, rows)
         if (!section.hasAttribute(ATTR_INIT)) {
           setAttribute(section, ATTR_INIT, '')
-          setAttribute(section, ATTR_COLLAPSED, collapsible && key !== current ? '1' : null)
-          // First pass of a fresh open: the shipped picker scrolls the checked
-          // row into view, which would show the bottom of the list. Queue a
-          // scroll back to the top after layout, once for the whole container.
+          // A section mounted while a query is typed must stay open so its
+          // results are visible; the `continue` below would skip the forced
+          // expansion, so apply it here.
+          setAttribute(section, ATTR_COLLAPSED, forced || key === current ? null : '1')
           if (container.getAttribute(ATTR_SCROLL_TOP) === null) {
             setAttribute(container, ATTR_SCROLL_TOP, '')
-            window.setTimeout(() => {
-              container.scrollTop = 0
-            }, 0)
+            later(() => { container.scrollTop = 0 }, 0)
           }
           continue
         }
         if (forced) {
-          // Search temporarily opens everything; remember the state just before
-          // it started so it can be restored when the query is cleared.
           if (!wasSearching) setAttribute(section, ATTR_PRESEARCH, section.hasAttribute(ATTR_COLLAPSED) ? '1' : null)
           setAttribute(section, ATTR_COLLAPSED, null)
-        } else if (wasSearching) {
+        } else if (wasSearching || wasForced) {
           setAttribute(section, ATTR_COLLAPSED, section.hasAttribute(ATTR_PRESEARCH) ? '1' : null)
           setAttribute(section, ATTR_PRESEARCH, null)
         }
-        // Otherwise leave the fold alone: it is the user's own toggle.
       }
     }
 
@@ -463,20 +786,100 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
     const locateCurrent = (container) => {
       const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
       if (checked === null) return
-      const section = checked.closest('[data-menu-group]')
+      let section = checked.closest('[data-menu-group]')
       if (section === null) return
+      // An archived provider's original section is hidden; unarchive it so the
+      // located row actually becomes visible and can be scrolled into view.
+      if (section.hasAttribute(ATTR_ARCHIVED)) {
+        const key = providerKeyOf(section, rowsOf(section))
+        if (key !== '') setArchived(key, false)
+        decorate(container)
+        const visible = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+        section = visible?.closest('[data-menu-group]') ?? section
+      }
       setAttribute(section, ATTR_COLLAPSED, null)
       setAttribute(section, ATTR_FLASH, '')
-      window.setTimeout(() => section.removeAttribute(ATTR_FLASH), 950)
+      later(() => section.removeAttribute(ATTR_FLASH), 950)
       // Two frames: one to apply the expansion, one to scroll after layout.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      laterFrame(() => laterFrame(() => {
         checked.scrollIntoView({ block: 'nearest' })
       }))
     }
 
-    /** Mount the stylesheet, the observer and the four delegated listeners. */
+    /**
+     * Close and remove any open right-click action menu, including the
+     * document listeners and the delayed timer that installed them.
+     */
+    let contextMenuCleanup = null
+    let contextMenuTimer = null
+    const closeContextMenu = () => {
+      document.querySelector(`body > [${ATTR_CONTEXT_MENU}]`)?.remove()
+      if (contextMenuTimer !== null) {
+        window.clearTimeout(contextMenuTimer)
+        pendingTimers.delete(contextMenuTimer)
+        contextMenuTimer = null
+      }
+      if (contextMenuCleanup !== null) {
+        contextMenuCleanup()
+        contextMenuCleanup = null
+      }
+    }
+
+    /** Show the provider action menu at the right-click point. */
+    const openContextMenu = (event, section, container) => {
+      closeContextMenu()
+      const rows = rowsOf(section)
+      const key = providerKeyOf(section, rows)
+      if (key === '') return
+      const menu = document.createElement('div')
+      menu.setAttribute(ATTR_CONTEXT_MENU, '')
+      menu.setAttribute('role', 'menu')
+      const action = document.createElement('button')
+      action.type = 'button'
+      action.setAttribute('role', 'menuitem')
+      const archived = isArchived(key)
+      action.textContent = archived ? '取消归档折叠' : '归档折叠（存起不用的供应商）'
+      action.addEventListener('click', (click) => {
+        setArchived(key, !archived)
+        closeContextMenu()
+        click.preventDefault()
+        click.stopPropagation()
+      })
+      menu.appendChild(action)
+      document.body.appendChild(menu)
+      const rect = menu.getBoundingClientRect()
+      const left = Math.min(event.clientX, window.innerWidth - rect.width - 4)
+      const top = Math.min(event.clientY, window.innerHeight - rect.height - 4)
+      menu.style.left = `${Math.max(4, left)}px`
+      menu.style.top = `${Math.max(4, top)}px`
+      action.focus({ preventScroll: true })
+      // Dismiss on the next click or Escape anywhere outside the menu.
+      // onOutside/onEscape are hoisted function declarations bound below; the
+      // timer is tracked so disposal can cancel it even at 0 ms.
+      const onOutside = (outside) => {
+        if (menu.contains(outside.target)) return
+        closeContextMenu()
+      }
+      const onEscape = (escape) => {
+        if (escape.key !== 'Escape') return
+        closeContextMenu()
+      }
+      contextMenuCleanup = () => {
+        document.removeEventListener('pointerdown', onOutside, true)
+        document.removeEventListener('keydown', onEscape, true)
+      }
+      contextMenuTimer = later(() => {
+        contextMenuTimer = null
+        if (contextMenuCleanup === null) return
+        document.addEventListener('pointerdown', onOutside, true)
+        document.addEventListener('keydown', onEscape, true)
+      }, 0)
+    }
+
+    /** Mount the stylesheet, the observer and the delegated listeners. */
     const mount = () => {
       if (typeof document === 'undefined') return () => {}
+      pluginDisposed = false
       const style = document.createElement('style')
       style.setAttribute('data-plugin', PACKAGE_ID)
       style.setAttribute('data-plugin-css', STYLE_ID)
@@ -504,20 +907,20 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 
       const schedule = () => {
         if (state.disposed || state.timer !== null) return
-        state.timer = window.setTimeout(() => {
+        state.timer = later(() => {
           state.timer = null
           run()
         }, 24)
       }
 
-      /** The group a foldable heading belongs to, or null. */
+        /** The group a foldable heading belongs to, or null. */
       const foldableOf = (element) => {
         const heading = element.closest('[data-menu-group-heading]')
         if (heading === null) return null
         const section = heading.parentElement
         if (section === null || !section.hasAttribute(ATTR_COLLAPSIBLE)) return null
-        const container = section.parentElement
-        if (container === null || container.getAttribute('role') !== 'menu') return null
+        const container = section.closest('[role="menu"][id$="-models"]')
+        if (container === null) return null
         return { section, container }
       }
 
@@ -525,35 +928,32 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
       const onMouseDown = (event) => {
         const target = event.target
         if (!(target instanceof Element)) return
+        // The synthetic archive header has no ATTR_COLLAPSIBLE, so foldableOf
+        // would miss it; keep focus in the menu there too.
+        const archiveHeader = target.closest(`section[${ATTR_ARCHIVE_HEADER}]`)
+        if (archiveHeader !== null) {
+          if (target.closest('[data-menu-group-heading]') !== null) event.preventDefault()
+          return
+        }
         if (foldableOf(target) === null) return
         event.preventDefault()
       }
 
-      /** Right-click a provider heading to park or unpark it at the bottom. */
+      /** Right-click a provider heading to open the archive action menu. */
       const onContextMenu = (event) => {
+        closeContextMenu()
         const target = event.target
         if (!(target instanceof Element)) return
-        const foldable = foldableOf(target)
-        if (foldable === null) return
-        const { section, container } = foldable
-        const rows = rowsOf(section)
-        const key = providerKeyOf(section, rows)
-        if (key === '') return
-        if (isForced(container)) return
-        const surface = surfaceOf(container)
-        if (surface === null) return
-        const bottomKeys = bottomKeysOf(surface)
-        if (bottomKeys.has(key)) {
-          // Restore its original place; leave the fold as the user left it.
-          bottomKeys.delete(key)
-          setAttribute(section, ATTR_BOTTOM, null)
+        if (target.closest(`[${ATTR_CONTEXT_MENU}]`) !== null) return
+        const archiveHeader = target.closest(`section[${ATTR_ARCHIVE_HEADER}]`)
+        if (archiveHeader === null) {
+          const foldable = foldableOf(target)
+          if (foldable !== null) openContextMenu(event, foldable.section, foldable.container)
         } else {
-          // Park it: fold the group and move it below the unparked ones.
-          bottomKeys.add(key)
-          setAttribute(section, ATTR_BOTTOM, '')
-          setAttribute(section, ATTR_COLLAPSED, '1')
-          const search = searchOf(container)
-          if (search !== null) search.focus({ preventScroll: true })
+          // Right-click an archived provider to unarchive it from the menu.
+          const nested = target.closest(`section[${ATTR_ARCHIVE_HEADER}] [data-menu-group][${ATTR_ARCHIVE_KEY}]`)
+          const key = nested?.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
+          if (key !== '') setArchived(key, false)
         }
         event.preventDefault()
         event.stopPropagation()
@@ -571,6 +971,47 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
           event.stopPropagation()
           return
         }
+        const archiveHeader = target.closest(`section[${ATTR_ARCHIVE_HEADER}]`)
+        const nested = archiveHeader === null
+          ? null
+          : target.closest(`section[${ATTR_ARCHIVE_HEADER}] [data-menu-group][${ATTR_ARCHIVE_KEY}]`)
+        // A right-click menu button may be inside the header area; leave it
+        // to the menu's own click handler.
+        if (target.closest(`[${ATTR_CONTEXT_MENU}]`) !== null) return
+        const heading = target.closest('[data-menu-group-heading]')
+
+        // Clicking the archive group's own heading folds the whole group. This
+        // is checked before foldableOf because the synthetic header is not a
+        // collapsible provider section.
+        if (archiveHeader !== null && heading === archiveHeader.firstElementChild) {
+          const container = archiveHeader.closest('[id$="-models"][role="menu"]')
+          const collapsed = !archiveHeader.hasAttribute(ATTR_COLLAPSED)
+          setAttribute(archiveHeader, ATTR_COLLAPSED, collapsed ? '1' : null)
+          if (container !== null) setAttribute(container, ATTR_ARCHIVE_OPEN, collapsed ? null : '')
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
+
+        // Archived rows are inert copies: forward the click to the shipped
+        // model row so selecting a model from the archive still works.
+        if (nested !== null) {
+          if (heading === nested.firstElementChild) {
+            // Clicking a provider inside the archive restores it to the main
+            // list, matching the documented behaviour.
+            const key = nested.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
+            if (key !== '') setArchived(key, false)
+          } else if (target.closest('button[role="menuitemradio"]') !== null) {
+            const copy = target.closest('button[role="menuitemradio"]')
+            const container = archiveHeader.closest('[id$="-models"][role="menu"]')
+            const row = container === null ? null : originalRowFor(copy, container)
+            if (row !== null && !row.disabled) row.click()
+          }
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
+
         const foldable = foldableOf(target)
         if (foldable === null) return
         // While a query is typed every group is open; a toggle would be undone
@@ -605,12 +1046,20 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         if (surface === null) return
         const container = surface.querySelector('[role="menu"][id$="-models"]')
         if (container === null) return
-        // With nothing folded the shipped handler is already correct, so the
-        // keystroke is left to it.
-        if (container.querySelector(`[${ATTR_COLLAPSED}]`) === null) return
+        // With nothing folded or archived the shipped handler is already
+        // correct, so the keystroke is left to it.
+        if (container.querySelector(`[${ATTR_COLLAPSED}], [${ATTR_ARCHIVED}]`) === null) return
+        // Archive copies are inert: they have no React fiber, so focusing one
+        // cannot update the picker's highlighted index and Enter would select
+        // the stale model. Skip them here; archived providers stay reachable by
+        // clicking their copy or by searching.
         const rows = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')]
-        const rendered = rows.filter(isRendered)
-        if (rendered.length === 0) return
+        const rendered = rows.filter(row => !row.hasAttribute(ATTR_ARCHIVE_KEY) && isRendered(row))
+        if (rendered.length === 0) {
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
         let at = rendered.indexOf(document.activeElement)
         if (at < 0) {
           const highlighted = rendered.find(row => row.hasAttribute('data-highlighted'))
@@ -622,13 +1071,13 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
         const next = at < 0
           ? (step > 0 ? 0 : rendered.length - 1)
           : (at + step + rendered.length) % rendered.length
-        const row = rendered[next]
-        if (row === undefined) return
+        const copy = rendered[next]
+        if (copy === undefined) return
         event.preventDefault()
         event.stopPropagation()
         // Focusing the row is what tells the shipped picker which row is
         // highlighted; the search field takes the keystrokes back afterwards.
-        row.focus({ preventScroll: true })
+        copy.focus({ preventScroll: true })
         const search = surface.querySelector('input[role="searchbox"]')
         if (search !== null && search !== document.activeElement) search.focus({ preventScroll: true })
       }
@@ -679,24 +1128,33 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 
       return () => {
         state.disposed = true
+        pluginDisposed = true
         if (state.timer !== null) window.clearTimeout(state.timer)
+        closeContextMenu()
+        cancelPending()
         observer.disconnect()
         document.removeEventListener('mousedown', onMouseDown, true)
         document.removeEventListener('contextmenu', onContextMenu, true)
         document.removeEventListener('click', onClick, true)
         document.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('input', onInput, true)
-        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_BOTTOM}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
+        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_ARCHIVED}], [${ATTR_ARCHIVE_HEADER}], [${ATTR_ARCHIVE_SIGNATURE}], [${ATTR_ARCHIVE_KEY}], [${ATTR_ARCHIVE_OPEN}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
           section.removeAttribute(ATTR_COLLAPSIBLE)
           section.removeAttribute(ATTR_COLLAPSED)
           section.removeAttribute(ATTR_PROVIDER)
-          section.removeAttribute(ATTR_BOTTOM)
+          section.removeAttribute(ATTR_ARCHIVED)
+          if (section.hasAttribute(ATTR_ARCHIVE_HEADER)) section.remove()
+          section.removeAttribute(ATTR_ARCHIVE_HEADER)
+          section.removeAttribute(ATTR_ARCHIVE_SIGNATURE)
+          section.removeAttribute(ATTR_ARCHIVE_KEY)
+          section.removeAttribute(ATTR_ARCHIVE_OPEN)
           section.removeAttribute(ATTR_INIT)
           section.removeAttribute(ATTR_PRESEARCH)
           section.removeAttribute(ATTR_SEARCHING)
           section.removeAttribute(ATTR_SCROLL_TOP)
           section.removeAttribute(ATTR_FLASH)
         }
+        closeContextMenu()
         for (const surface of document.querySelectorAll(`[${ATTR_SURFACE}]`)) surface.removeAttribute(ATTR_SURFACE)
         for (const locate of document.querySelectorAll(`[${ATTR_LOCATE}]`)) locate.remove()
         style.remove()
