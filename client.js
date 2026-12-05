@@ -356,44 +356,59 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 body > [${ATTR_CONTEXT_MENU}] {
   position: fixed;
   z-index: 2147483647;
-  min-width: 168px;
+  min-width: 196px;
   max-height: 70vh;
   overflow-y: auto;
-  padding: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 10px;
-  background: rgba(20, 23, 30, 0.97);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  padding: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #1c202b 0%, #141821 100%);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
   color: #e7e9f0;
   font: var(--dsw-font-body-m, 13px/1.4 inherit);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(16px);
 }
 body > [${ATTR_CONTEXT_MENU}] button {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   box-sizing: border-box;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 11px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease;
 }
 body > [${ATTR_CONTEXT_MENU}] button:hover,
 body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, #8493b2 16%, transparent);
+  color: #ffffff;
   outline: none;
 }
 body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
-  padding: 5px 10px 7px;
-  color: #7d869c;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  margin: 2px 4px 5px;
+  padding: 6px 8px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  color: #b9c4e0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   cursor: default;
+}
+/* Small leading glyph so each action reads as an icon+label row. */
+body > [${ATTR_CONTEXT_MENU}] button[role="menuitem"]::before {
+  content: "›";
+  flex: none;
+  width: 14px;
+  color: #8493b2;
+  font-size: 16px;
+  line-height: 1;
+  text-align: center;
 }
 body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
   display: flex;
@@ -405,15 +420,15 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check {
   position: relative;
   flex: none;
-  width: 15px;
-  height: 15px;
-  border: 1.5px solid #525c72;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid #6b7691;
   border-radius: 4px;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked {
-  border-color: #8493b2;
-  background: #8493b2;
+  border-color: #b9c4e0;
+  background: #b9c4e0;
 }
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   content: "";
@@ -422,7 +437,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   top: 1px;
   width: 4px;
   height: 8px;
-  border: solid #10131a;
+  border: solid #141821;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
