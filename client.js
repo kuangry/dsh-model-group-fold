@@ -111,7 +111,8 @@ window.__ModuleLoader__.load({
   padding: 0 !important;
   margin: 5px 4px 9px;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-left: 3px solid var(--dsw-alias-state-business-primary);
+  /* Muted blue-grey rail: a hint of the brand blue without the saturation. */
+  border-left: 3px solid #55648a;
   border-radius: var(--dsh-fold-group-radius);
   /* Provider cards keep their original native fill; only the surrounding
      dropdown panel is forced black. */
@@ -139,10 +140,10 @@ window.__ModuleLoader__.load({
   content: "供应商";
   flex: none;
   padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+  border: 1px solid color-mix(in srgb, #55648a 30%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, #55648a 12%, transparent);
+  color: #8a97b8;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -153,7 +154,7 @@ window.__ModuleLoader__.load({
   letter-spacing: 0.05em;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]:hover {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  background: color-mix(in srgb, #55648a 10%, transparent);
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
