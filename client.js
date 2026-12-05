@@ -92,6 +92,21 @@ window.__ModuleLoader__.load({
      * sentinel stay untouched.
      */
     const CSS = `
+/* Refined palette, scoped to the model-picker surface so other popovers keep
+   the host app's own look. Layered near-blacks and low-alpha borders replace
+   the harsh pure-black / saturated-badge treatment. */
+[${ATTR_SURFACE}] {
+  --dsh-fold-accent: #8493b2;
+  --dsh-fold-panel: #0c0e12;
+  --dsh-fold-card: #151821;
+  --dsh-fold-card-head: #1a1e28;
+  --dsh-fold-border: rgba(255, 255, 255, 0.07);
+  --dsh-fold-border-strong: rgba(255, 255, 255, 0.12);
+  --dsh-fold-text: #e7e9f0;
+  --dsh-fold-dim: #9aa3b8;
+  --dsh-fold-faint: #646d82;
+  --dsh-fold-radius: 10px;
+}
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group] > [data-menu-group-heading] {
   box-sizing: border-box;
   display: flex;
@@ -100,88 +115,85 @@ window.__ModuleLoader__.load({
   min-height: 34px;
   margin: 3px 4px;
   padding: 5px 8px;
-  border-radius: var(--dsw-radius-md, 6px);
+  border-radius: var(--dsh-fold-radius);
   font-size: 15px;
   font-weight: 600;
   line-height: 20px;
 }
-/* A single accent rail marks the provider group; the other edges stay quiet. */
+/* One quiet, raised card per provider: soft border and subtle elevation.
+   No chunky coloured rail and no badge-like pill — the provider name reads as
+   a normal heading with an understated micro-label. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] {
-  --dsh-fold-group-radius: var(--dsw-radius-md, 12px);
+  --dsh-fold-group-radius: var(--dsh-fold-radius);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
   margin: 5px 4px 9px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  /* Muted blue-grey rail: a hint of the brand blue without the saturation. */
-  border-left: 3px solid #55648a;
+  border: 1px solid var(--dsh-fold-border);
   border-radius: var(--dsh-fold-group-radius);
-  /* Provider cards keep their original native fill; only the surrounding
-     dropdown panel is forced black. */
-  background: var(--dsw-alias-bg-module-platform);
-  /* Clip scrolling/hovering children to the rounded frame. Unlike overflow:
-     hidden, overflow: clip creates no scroll container, so the native sticky
-     heading keeps working and no covered corner turns square. */
+  background: var(--dsh-fold-card);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  /* overflow: clip keeps scrolling/hovering rounded, and creates no scroll
+     container, so the native sticky heading still works. */
   overflow: clip;
   background-clip: padding-box;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
   min-height: 40px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 11px;
   border: 0;
+  border-bottom: 1px solid var(--dsh-fold-border);
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: var(--dsw-alias-menu-group-header-fill);
-  color: var(--dsw-alias-label-primary);
+  background: var(--dsh-fold-card-head);
+  color: var(--dsh-fold-text);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
+  border-bottom-color: transparent;
   border-bottom-left-radius: calc(var(--dsh-fold-group-radius) - 1px);
   border-bottom-right-radius: calc(var(--dsh-fold-group-radius) - 1px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "供应商";
   flex: none;
-  padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, #55648a 30%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, #55648a 12%, transparent);
-  color: #8a97b8;
+  color: var(--dsh-fold-accent);
   font-size: 10px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.08em;
   line-height: 14px;
+  opacity: 0.9;
 }
 :lang(en) [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "PROVIDER";
-  letter-spacing: 0.05em;
+  letter-spacing: 0.12em;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]:hover {
-  background: color-mix(in srgb, #55648a 10%, transparent);
+  background: color-mix(in srgb, var(--dsh-fold-accent) 8%, var(--dsh-fold-card-head));
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
   user-select: none;
-  transition: background-color 120ms ease;
+  transition: background-color 140ms ease;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
   content: "";
   flex: none;
   margin-left: auto;
-  width: 0;
-  height: 0;
-  border-top: 5px solid currentColor;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  opacity: 0.55;
-  transition: opacity 120ms ease, transform 120ms ease;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.5;
+  transition: opacity 140ms ease, transform 140ms ease;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:hover::after {
   opacity: 0.9;
 }
 section[data-menu-group][data-fold-collapsible="1"][data-fold-collapsed="1"] > [data-menu-group-heading]::after {
-  transform: rotate(-90deg);
+  transform: rotate(-45deg);
 }
 section[data-menu-group][data-fold-collapsed="1"] > button {
   display: none;
@@ -201,9 +213,8 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   max-height: ${MENU_HEIGHT_PX}px !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
-  /* The whole dropdown panel goes solid black, including the search header.
-     Provider cards keep their own (unchanged) fill. */
-  background: #000000 !important;
+  /* One layered near-black surface, instead of harsh pure black. */
+  background: var(--dsh-fold-panel) !important;
 }
 [${ATTR_SURFACE}] [id$="-models"] {
   flex: 1 1 auto !important;
@@ -222,29 +233,29 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
   order: 1;
 }
-/* The synthetic archive group reuses the provider frame, with a muted accent. */
+/* The synthetic archive group reuses the provider frame, in quieter tones. */
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
-  --dsh-fold-group-radius: var(--dsw-radius-md, 12px);
+  --dsh-fold-group-radius: var(--dsh-fold-radius);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
   margin: 5px 4px 9px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-left: 3px solid var(--dsw-alias-label-tertiary, var(--dsw-alias-border-l1));
+  border: 1px dashed var(--dsh-fold-border-strong);
   border-radius: var(--dsh-fold-group-radius);
-  background: var(--dsw-alias-bg-module-platform);
+  background: color-mix(in srgb, var(--dsh-fold-card) 70%, transparent);
   overflow: clip;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading] {
   min-height: 40px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 11px;
   border: 0;
+  border-bottom: 1px solid var(--dsh-fold-border);
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: var(--dsw-alias-menu-group-header-fill);
-  color: var(--dsw-alias-label-secondary);
+  background: var(--dsh-fold-card-head);
+  color: var(--dsh-fold-dim);
   font-size: 15px;
   font-weight: 600;
   line-height: 20px;
@@ -252,6 +263,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   user-select: none;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
+  border-bottom-color: transparent;
   border-radius: calc(var(--dsh-fold-group-radius) - 1px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]::after {
@@ -279,17 +291,17 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   box-sizing: border-box;
   gap: 6px;
   min-height: 34px;
-  padding: 6px 10px;
-  border-radius: var(--dsw-radius-sm, 8px);
-  color: var(--dsw-alias-label-secondary);
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--dsh-fold-dim);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   user-select: none;
-  transition: background-color 120ms ease;
+  transition: background-color 140ms ease;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: color-mix(in srgb, var(--dsh-fold-accent) 8%, transparent);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > button[role="menuitemradio"] {
   display: none;
@@ -321,15 +333,15 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   border: 0;
   border-radius: 0;
   background: transparent !important;
-  color: var(--dsw-alias-label-secondary);
+  color: var(--dsh-fold-dim);
   font-size: 12px;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"] + button[role="menuitemradio"] {
-  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-top: 1px solid var(--dsh-fold-border);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"]:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover) !important;
+  background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent) !important;
 }
 /* An archived provider lives only in the archive group; its original section
    stays mounted (and keeps React's handlers) but is not drawn twice. */
@@ -337,52 +349,79 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   display: none !important;
 }
 /* The right-click action menu, appended to <body> so the picker's overflow
-   cannot clip it. */
+   cannot clip it. Refined glass surface with a soft elevated shadow. */
 body > [${ATTR_CONTEXT_MENU}] {
   position: fixed;
   z-index: 2147483647;
-  min-width: 156px;
-  padding: 4px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: var(--dsw-radius-md, 8px);
-  background: var(--dsw-alias-bg-module-platform);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  color: var(--dsw-alias-label-primary);
+  min-width: 168px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  background: rgba(20, 23, 30, 0.97);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.3);
+  color: #e7e9f0;
   font: var(--dsw-font-body-m, 13px/1.4 inherit);
+  backdrop-filter: blur(12px);
 }
 body > [${ATTR_CONTEXT_MENU}] button {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: var(--dsw-radius-sm, 6px);
+  border-radius: 6px;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition: background-color 120ms ease;
 }
 body > [${ATTR_CONTEXT_MENU}] button:hover,
 body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: rgba(255, 255, 255, 0.08);
   outline: none;
 }
 body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
-  padding: 5px 10px 6px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  padding: 5px 10px 7px;
+  color: #7d869c;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
   cursor: default;
 }
 body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
 }
-body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child {
+/* CSS-drawn checkbox: a crisp rounded square with a checkmark drawn from two
+   borders, replacing the chunky unicode ☐/☑ glyphs. */
+body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check {
+  position: relative;
   flex: none;
-  width: 14px;
-  color: var(--dsw-alias-state-business-primary);
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #525c72;
+  border-radius: 4px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked {
+  border-color: #8493b2;
+  background: #8493b2;
+}
+body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid #10131a;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
@@ -400,36 +439,36 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child
   margin: 2px 0 4px;
   padding: 5px 8px;
   border: 0;
-  border-radius: var(--dsw-radius-md, 6px);
+  border-radius: 7px;
   background: transparent;
-  color: var(--dsw-alias-label-secondary, inherit);
+  color: var(--dsh-fold-dim, inherit);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 18px;
   text-align: left;
   cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}] [data-fold-locate-icon] {
   display: block;
   flex: none;
-  width: 16px;
-  height: 16px;
-  color: var(--dsw-alias-label-tertiary, currentColor);
+  width: 15px;
+  height: 15px;
+  color: var(--dsh-fold-faint, currentColor);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary, inherit);
+  background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent);
+  color: var(--dsh-fold-text, inherit);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:hover [data-fold-locate-icon] {
-  color: var(--dsw-alias-label-secondary, currentColor);
+  color: var(--dsh-fold-accent, currentColor);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:focus-visible {
   outline: none;
-  box-shadow: inset 0 0 0 1px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  box-shadow: inset 0 0 0 1px var(--dsh-fold-accent);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:active {
-  background: var(--dsw-alias-interactive-bg-active, var(--dsw-alias-interactive-bg-hover));
+  background: color-mix(in srgb, var(--dsh-fold-accent) 16%, transparent);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:disabled {
   opacity: 0.45;
@@ -440,7 +479,7 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child
 }
 @keyframes dsh-fold-locate-flash {
   0%, 100% { background: transparent; }
-  15%, 55% { background: var(--dsw-alias-interactive-bg-hover, rgba(255,255,255,0.14)) !important; }
+  15%, 55% { background: color-mix(in srgb, var(--dsh-fold-accent) 18%, transparent) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   [${ATTR_SURFACE}] [${ATTR_LOCATE}],
@@ -463,7 +502,7 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child
 }
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover, rgba(255, 255, 255, 0.08)) !important;
+  background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent) !important;
 }
 /* The provider heading and its model rows share the section's single frame.
    The first model touches the heading; only model-to-model separators remain. */
@@ -478,15 +517,15 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child
   background: transparent !important;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] + button[role="menuitemradio"] {
-  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-top: 1px solid var(--dsh-fold-border);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:last-of-type {
-  border-bottom-left-radius: var(--dsw-radius-md, 6px);
-  border-bottom-right-radius: var(--dsw-radius-md, 6px);
+  border-bottom-left-radius: calc(var(--dsh-fold-radius) - 1px);
+  border-bottom-right-radius: calc(var(--dsh-fold-radius) - 1px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:focus-visible {
-  background: var(--dsw-alias-interactive-bg-hover) !important;
+  background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent) !important;
 }
 `
 
@@ -584,7 +623,11 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child
     /** Human-readable name of a model row, for the hidden-model checklist. */
     const modelLabelOf = (row) => {
       const label = row.querySelector('[data-provider-id][data-model-id]')
-      return (label?.textContent ?? row.textContent ?? '').trim()
+      const text = (label?.textContent ?? row.textContent ?? '').trim()
+      // DSH sometimes renders "provider / model"; keep just the model name so
+      // the checklist rows read cleanly.
+      const parts = text.split(/\s*\/\s*/)
+      return (parts.length > 1 ? parts[parts.length - 1] : text).trim()
     }
 
     /** Whether a provider id is archived. */
@@ -1040,15 +1083,18 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child
         item.type = 'button'
         item.setAttribute('role', 'menuitemcheckbox')
         const box = document.createElement('span')
+        box.className = 'dsh-fold-check'
         box.setAttribute('aria-hidden', 'true')
-        box.textContent = isModelHidden(row) ? '☐' : '☑'
+        if (!isModelHidden(row)) box.classList.add('is-checked')
         const name = document.createElement('span')
         name.textContent = modelLabelOf(row)
         item.append(box, name)
+        item.setAttribute('aria-checked', isModelHidden(row) ? 'false' : 'true')
         item.addEventListener('click', (click) => {
           const nowHidden = isModelHidden(row)
           setModelHidden(row, !nowHidden)
-          box.textContent = nowHidden ? '☑' : '☐'
+          box.classList.toggle('is-checked', nowHidden)
+          item.setAttribute('aria-checked', nowHidden ? 'false' : 'true')
           click.preventDefault()
           click.stopPropagation()
         })

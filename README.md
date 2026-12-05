@@ -5,10 +5,10 @@ A DeepSeek Harness Web plugin that makes each provider group in the composer's m
 ## What it does
 
 - Every provider group gets a disclosure triangle on its heading, even one holding a single model.
-- Provider headings carry a small "Provider" label and an opaque header fill; a blue rail marks the group's left edge, and the heading and its model rows share one continuous solid frame, with the first row touching the heading.
+- Each provider is a refined dark card: a fine border, soft shadow, an understated "PROVIDER" micro-label and a muted blue-grey accent; the heading and its model rows share one continuous frame, with the first row touching the heading.
 - Click a heading to collapse or expand that group temporarily. Each time the menu is reopened it resets: only the provider of the current model is expanded, all others collapsed.
 - **Right-click** a provider heading to open an action menu. Choose **Archive & fold** to store that provider in a persistent archive group at the bottom. Each archived provider starts folded and can still be expanded or collapsed with a left click on its heading; to restore one, **right-click it** and choose **Unarchive**.
-- **Right-click a model** and choose **Hide this model** to hide just that model from the menu, persisted across sessions. **Right-click its provider** heading afterwards and the menu offers **Show hidden models (N)**, which opens a checkbox list: one row per model, `☑` for shown and `☐` for hidden. Tick whichever rows you want; each click toggles one model and the menu stays open for multiple changes.
+- **Right-click a model** and choose **Hide this model** to hide just that model from the menu, persisted across sessions. **Right-click its provider** heading afterwards and the menu offers **Show hidden models (N)**, which opens a menu with custom-drawn checkboxes: checked means shown, empty means hidden. Tick whichever rows you want; each click toggles one model and the menu stays open for multiple changes.
 - Typing in the menu's search box opens every group, so a search still reaches every model.
 - The list starts at the very top on each open instead of jumping to the active model at the bottom; a "locate current model" button above the list expands the active provider, scrolls to the checked row and pulses it briefly.
 - The model-picker window is pinned to 300×400 px: choosing, folding, searching, or adding models never resizes it, and the list has no visible scrollbar.
