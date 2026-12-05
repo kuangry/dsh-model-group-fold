@@ -400,16 +400,6 @@ body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
   letter-spacing: 0.06em;
   cursor: default;
 }
-/* Small leading glyph so each action reads as an icon+label row. */
-body > [${ATTR_CONTEXT_MENU}] button[role="menuitem"]::before {
-  content: "›";
-  flex: none;
-  width: 14px;
-  color: #8493b2;
-  font-size: 16px;
-  line-height: 1;
-  text-align: center;
-}
 body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
   display: flex;
   align-items: center;
