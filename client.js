@@ -368,6 +368,22 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
   background: var(--dsw-alias-interactive-bg-hover);
   outline: none;
 }
+body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
+  padding: 5px 10px 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  cursor: default;
+}
+body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] > span:first-child {
+  flex: none;
+  width: 14px;
+  color: var(--dsw-alias-state-business-primary);
+}
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
 }
@@ -565,6 +581,12 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
       }
     }
 
+    /** Human-readable name of a model row, for the hidden-model checklist. */
+    const modelLabelOf = (row) => {
+      const label = row.querySelector('[data-provider-id][data-model-id]')
+      return (label?.textContent ?? row.textContent ?? '').trim()
+    }
+
     /** Whether a provider id is archived. */
     const isArchived = (key) => readArchived().has(key)
 
@@ -658,7 +680,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
       // loses a model, its stale copies would otherwise forward clicks by index
       // to the wrong original row.
       const signature = active
-        .map(({ key, rows }) => `${key}:${rows.map(row => row.getAttribute('id') ?? row.textContent ?? '').join('|')}`)
+        .map(({ key, rows }) => `${key}:${rows.map(row => `${row.getAttribute('id') ?? row.textContent ?? ''}:${isModelHidden(row) ? 'h' : 'v'}`).join('|')}`)
         .join('\u0000')
       if (old !== null && old.getAttribute(ATTR_ARCHIVE_SIGNATURE) === signature) return
       if (old !== null) old.remove()
@@ -973,17 +995,91 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
       }
     }
 
-    /** Reveal every hidden model of one provider, including archive copies. */
-    const showHiddenOf = (section) => {
+    /**
+     * Toggle one model's hidden state and refresh every open menu. Used by the
+     * per-provider hidden-model checklist so each tick is independent.
+     */
+    const setModelHidden = (row, hidden) => {
+      const key = modelKey(row)
+      if (key === '') return
       const ids = readHidden()
-      for (const row of rowsOf(section)) {
-        const key = modelKey(row)
-        if (key !== '') ids.delete(key)
-      }
+      if (hidden) ids.add(key)
+      else ids.delete(key)
       writeHidden(ids)
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
       }
+    }
+
+    /**
+     * Open a checklist of this provider's models with checkboxes for the
+     * hidden ones. Ticking a box reveals that model; unticking hides it again.
+     * The menu stays open while ticking so several models can be changed at once.
+     */
+    const openHiddenChecklist = (event, section) => {
+      closeContextMenu()
+      const rows = rowsOf(section)
+      if (rows.length === 0) return
+      const menu = document.createElement('div')
+      menu.setAttribute(ATTR_CONTEXT_MENU, '')
+      menu.setAttribute('role', 'menu')
+      const heading = document.createElement('div')
+      heading.setAttribute('role', 'presentation')
+      heading.textContent = '显示被隐藏的模型'
+      menu.appendChild(heading)
+      const keepFocus = (pressed) => {
+        pressed.stopPropagation()
+        pressed.preventDefault()
+      }
+      menu.addEventListener('mousedown', keepFocus, true)
+      menu.addEventListener('pointerdown', keepFocus, true)
+      for (const row of rows) {
+        const key = modelKey(row)
+        if (key === '') continue
+        const item = document.createElement('button')
+        item.type = 'button'
+        item.setAttribute('role', 'menuitemcheckbox')
+        const box = document.createElement('span')
+        box.setAttribute('aria-hidden', 'true')
+        box.textContent = isModelHidden(row) ? '☐' : '☑'
+        const name = document.createElement('span')
+        name.textContent = modelLabelOf(row)
+        item.append(box, name)
+        item.addEventListener('click', (click) => {
+          const nowHidden = isModelHidden(row)
+          setModelHidden(row, !nowHidden)
+          box.textContent = nowHidden ? '☑' : '☐'
+          click.preventDefault()
+          click.stopPropagation()
+        })
+        menu.appendChild(item)
+      }
+      document.body.appendChild(menu)
+      const rect = menu.getBoundingClientRect()
+      const left = Math.min(event.clientX, window.innerWidth - rect.width - 4)
+      const top = Math.min(event.clientY, window.innerHeight - rect.height - 4)
+      menu.style.left = `${Math.max(4, left)}px`
+      menu.style.top = `${Math.max(4, top)}px`
+      const onOutside = (outside) => {
+        if (menu.contains(outside.target)) return
+        closeContextMenu()
+      }
+      const onKey = (pressed) => {
+        if (pressed.key === 'Escape') {
+          pressed.preventDefault()
+          closeContextMenu()
+        }
+      }
+      contextMenuCleanup = () => {
+        document.removeEventListener('pointerdown', onOutside, true)
+        document.removeEventListener('keydown', onKey, true)
+      }
+      contextMenuTimer = later(() => {
+        contextMenuTimer = null
+        if (contextMenuCleanup === null) return
+        document.addEventListener('pointerdown', onOutside, true)
+        document.addEventListener('keydown', onKey, true)
+      }, 0)
     }
 
     /** Mount the stylesheet, the observer and the delegated listeners. */
@@ -1085,6 +1181,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
           const key = providerKeyOf(section, rows)
           if (key === '') return
           const archived = isArchived(key)
+          const at = { clientX: event.clientX, clientY: event.clientY }
           const actions = [{
             label: archived ? '取消归档折叠' : '归档折叠（存起不用的供应商）',
             run: () => setArchived(key, !archived),
@@ -1092,7 +1189,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
           const hiddenCount = hiddenCountOf(section)
           if (hiddenCount > 0) actions.push({
             label: `显示被隐藏的模型 (${hiddenCount})`,
-            run: () => showHiddenOf(section),
+            run: () => openHiddenChecklist(at, section),
           })
           openContextMenu(event, actions)
         } else {
@@ -1102,6 +1199,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
           if (nested === null || container === null) return
           const key = nested.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
           if (key === '') return
+          const at = { clientX: event.clientX, clientY: event.clientY }
           const actions = [{
             label: '取消归档折叠',
             run: () => setArchived(key, false),
@@ -1109,7 +1207,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
           const hiddenCount = hiddenCountOf(nested)
           if (hiddenCount > 0) actions.push({
             label: `显示被隐藏的模型 (${hiddenCount})`,
-            run: () => showHiddenOf(nested),
+            run: () => openHiddenChecklist(at, nested),
           })
           openContextMenu(event, actions)
         }
