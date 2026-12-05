@@ -101,7 +101,7 @@ window.__ModuleLoader__.load({
   --dsh-fold-card: #151821;
   --dsh-fold-card-head: #1a1e28;
   --dsh-fold-border: rgba(255, 255, 255, 0.07);
-  --dsh-fold-border-strong: rgba(255, 255, 255, 0.12);
+  --dsh-fold-border-strong: rgba(255, 255, 255, 0.2);
   --dsh-fold-text: #e7e9f0;
   --dsh-fold-dim: #9aa3b8;
   --dsh-fold-faint: #646d82;
@@ -131,10 +131,10 @@ window.__ModuleLoader__.load({
   gap: 0 !important;
   padding: 0 !important;
   margin: 3px 4px;
-  border: 1px solid var(--dsh-fold-border);
+  border: 1px solid var(--dsh-fold-border-strong);
   border-radius: var(--dsh-fold-group-radius);
   background: var(--dsh-fold-card);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
   /* overflow: clip keeps scrolling/hovering rounded, and creates no scroll
      container, so the native sticky heading still works. */
   overflow: clip;
