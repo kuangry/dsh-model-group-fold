@@ -113,14 +113,16 @@ window.__ModuleLoader__.load({
   border: 1px solid var(--dsw-alias-border-l1);
   border-left: 3px solid var(--dsw-alias-state-business-primary);
   border-radius: var(--dsh-fold-group-radius);
-  background: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 88%, var(--dsw-alias-state-business-primary) 12%);
+  /* Solid black frame: no tinted/glassy fill, the blue accent stays only on
+     the left rail and the provider label. */
+  background: #000000;
   /* Clip scrolling/hovering children to the rounded frame. Unlike overflow:
      hidden, overflow: clip creates no scroll container, so the native sticky
      heading keeps working and no covered corner turns square. */
   overflow: clip;
   background-clip: padding-box;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent),
-    0 3px 14px color-mix(in srgb, var(--dsw-alias-state-business-primary) 6%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 3px 14px rgba(0, 0, 0, 0.4);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
   min-height: 40px;
@@ -222,7 +224,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   border: 1px solid var(--dsw-alias-border-l1);
   border-left: 3px solid var(--dsw-alias-label-tertiary, var(--dsw-alias-border-l1));
   border-radius: var(--dsh-fold-group-radius);
-  background: color-mix(in srgb, var(--dsw-alias-bg-module-platform) 92%, var(--dsw-alias-label-tertiary) 8%);
+  background: #000000;
   overflow: clip;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading] {
