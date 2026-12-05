@@ -84,6 +84,14 @@ window.__ModuleLoader__.load({
     const ATTR_MODEL_HIDDEN = 'data-fold-model-hidden'
     /** Persistent hidden models, keyed by stable provider id + model id. */
     const HIDDEN_STORAGE_KEY = 'dsh-model-group-fold:hidden-models'
+    /** On a provider section: it holds the model that is currently selected. */
+    const ATTR_CURRENT = 'data-fold-current'
+    /** On a heading: how many of its models are visible, drawn as a count. */
+    const ATTR_COUNT = 'data-fold-count'
+    /** On the group container: more groups exist below the visible area. */
+    const ATTR_FADE = 'data-fold-fade'
+    /** On the surface's own search row, so the stylesheet can restyle it. */
+    const ATTR_SEARCH_ROW = 'data-fold-search-row'
 
     /**
      * The only visual change: a disclosure triangle on a foldable heading, and
@@ -92,110 +100,133 @@ window.__ModuleLoader__.load({
      * sentinel stay untouched.
      */
     const CSS = `
-/* Refined palette, scoped to the model-picker surface so other popovers keep
-   the host app's own look. Layered near-blacks and low-alpha borders replace
-   the harsh pure-black / saturated-badge treatment. */
+/* One palette, one radius scale, three text levels, scoped to the model-picker
+   surface so every other popover keeps the host app's own look.
+   heading (bright) > model row (dim) > meta such as counts and chevrons (faint). */
 [${ATTR_SURFACE}] {
-  --dsh-fold-accent: #8493b2;
+  --dsh-fold-accent: #7f93c4;
   --dsh-fold-panel: #0c0e12;
-  --dsh-fold-card: #151821;
-  --dsh-fold-card-head: #1a1e28;
-  --dsh-fold-border: rgba(255, 255, 255, 0.07);
-  --dsh-fold-border-strong: rgba(255, 255, 255, 0.2);
-  --dsh-fold-text: #e7e9f0;
-  --dsh-fold-dim: #9aa3b8;
-  --dsh-fold-faint: #646d82;
-  --dsh-fold-radius: 10px;
+  --dsh-fold-card: #14171f;
+  --dsh-fold-line: rgba(255, 255, 255, 0.08);
+  --dsh-fold-edge: rgba(255, 255, 255, 0.12);
+  --dsh-fold-text: #eef0f6;
+  --dsh-fold-dim: #a2abbf;
+  --dsh-fold-faint: #6b7489;
+  --dsh-fold-r-row: 6px;
+  --dsh-fold-r-card: 8px;
+  --dsh-fold-r-menu: 10px;
 }
+/* Every group heading of the model menu: one baseline, one left edge. The
+   heading is a block, not a flex row, so a long provider name truncates with a
+   real ellipsis; the count and the chevron are pinned to the right edge. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group] > [data-menu-group-heading] {
   box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 34px;
-  margin: 3px 4px;
-  padding: 5px 8px;
-  border-radius: var(--dsh-fold-radius);
-  font-size: 15px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: block;
+  margin: 0;
+  padding: 8px 46px 8px 12px;
+  border-radius: var(--dsh-fold-r-row);
+  color: var(--dsh-fold-text);
+  font-size: 14px;
   font-weight: 600;
   line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-/* One quiet, raised card per provider: soft border and subtle elevation.
-   No chunky coloured rail and no badge-like pill — the provider name reads as
-   a normal heading with an understated micro-label. */
+/* One card per provider: a single frame, one surface, no inner fill and no
+   black ring. The card edge is the only border; spacing does the grouping. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] {
-  --dsh-fold-group-radius: var(--dsh-fold-radius);
+  --dsh-fold-group-radius: var(--dsh-fold-r-card);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
-  margin: 3px 4px;
-  border: 1px solid var(--dsh-fold-border-strong);
+  margin: 0 4px 6px;
+  border: 1px solid var(--dsh-fold-edge);
   border-radius: var(--dsh-fold-group-radius);
   background: var(--dsh-fold-card);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
-  /* overflow: clip keeps scrolling/hovering rounded, and creates no scroll
-     container, so the native sticky heading still works. */
+  transition: border-color 140ms ease;
+  /* overflow: clip keeps scrolling and hovering inside the rounded frame, and
+     creates no scroll container, so the native sticky heading still works. */
   overflow: clip;
   background-clip: padding-box;
 }
+/* The provider that owns the selected model is the one card with a tinted
+   edge, so the current choice is findable while every group is folded. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_CURRENT}] {
+  border-color: color-mix(in srgb, var(--dsh-fold-accent) 60%, transparent);
+}
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
-  min-height: 40px;
+  min-height: 38px;
   margin: 0;
-  padding: 8px 11px;
+  padding: 8px 46px 8px 12px;
   border: 0;
-  border-bottom: 1px solid var(--dsh-fold-border);
+  border-bottom: 1px solid var(--dsh-fold-line);
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: var(--dsh-fold-card-head);
+  background: transparent;
   color: var(--dsh-fold-text);
+}
+/* The shipped picker paints a stuck heading with its own translucent fill,
+   which would let model rows show through; use the card surface instead. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading][data-stuck] {
+  background: var(--dsh-fold-card);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
   border-bottom-color: transparent;
   border-bottom-left-radius: calc(var(--dsh-fold-group-radius) - 1px);
   border-bottom-right-radius: calc(var(--dsh-fold-group-radius) - 1px);
 }
-[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
-  content: "供应商";
-  flex: none;
-  color: #c4d2f5;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  line-height: 14px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--dsh-fold-accent) 20%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsh-fold-accent) 45%, transparent);
-}
-:lang(en) [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
-  content: "PROVIDER";
-  letter-spacing: 0.12em;
-}
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]:hover {
-  background: color-mix(in srgb, var(--dsh-fold-accent) 8%, var(--dsh-fold-card-head));
+  background: color-mix(in srgb, var(--dsh-fold-accent) 9%, transparent);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading][data-stuck]:hover {
+  background: color-mix(in srgb, var(--dsh-fold-accent) 9%, var(--dsh-fold-card));
+}
+/* A folded provider still says how much it holds: the visible model count sits
+   just left of the chevron, in the meta text level. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_COLLAPSIBLE}] > [data-menu-group-heading]::before {
+  content: attr(data-fold-count);
+  position: absolute;
+  right: 30px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--dsh-fold-faint);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
   user-select: none;
   transition: background-color 140ms ease;
 }
-section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
+/* One chevron for every foldable heading: a thin V that points down when open
+   and right when folded. The archive group uses the same glyph. */
+section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after,
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]::after {
   content: "";
-  flex: none;
-  margin-left: auto;
+  position: absolute;
+  right: 14px;
+  top: 50%;
   width: 6px;
   height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
+  margin-top: -4px;
+  border-right: 1.5px solid var(--dsh-fold-faint);
+  border-bottom: 1.5px solid var(--dsh-fold-faint);
   transform: rotate(45deg);
-  opacity: 0.85;
-  transition: opacity 140ms ease, transform 140ms ease;
+  transition: border-color 140ms ease, transform 140ms ease;
 }
-section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:hover::after {
-  opacity: 1;
+section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]:hover::after,
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]:hover::after {
+  border-color: var(--dsh-fold-dim);
 }
-section[data-menu-group][data-fold-collapsible="1"][data-fold-collapsed="1"] > [data-menu-group-heading]::after {
+section[data-menu-group][data-fold-collapsible="1"][data-fold-collapsed="1"] > [data-menu-group-heading]::after,
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading]::after {
   transform: rotate(-45deg);
 }
 section[data-menu-group][data-fold-collapsed="1"] > button {
@@ -230,6 +261,69 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
 }
+/* The shipped search field was a third visual language in this card. The row is
+   tagged by the plugin (it is the surface's own child that holds the field), so
+   it gets the same surface, edge and radius as a provider card. */
+[${ATTR_SURFACE}] [${ATTR_SEARCH_ROW}] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin: 0 4px 6px;
+  padding: 0 10px;
+  border: 1px solid var(--dsh-fold-edge);
+  border-radius: var(--dsh-fold-r-row);
+  background: var(--dsh-fold-card);
+  transition: border-color 140ms ease;
+}
+[${ATTR_SURFACE}] [${ATTR_SEARCH_ROW}]:focus-within {
+  border-color: color-mix(in srgb, var(--dsh-fold-accent) 60%, transparent);
+}
+[${ATTR_SURFACE}] [${ATTR_SEARCH_ROW}] > *:not(button) {
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+/* The shipped clear button only exists while a query is typed, so its presence
+   is enough to reserve room and keep the text from running under it. */
+[${ATTR_SURFACE}] [${ATTR_SEARCH_ROW}]:has(> button) > *:not(button) {
+  padding-right: 26px !important;
+}
+[${ATTR_SURFACE}] [${ATTR_SEARCH_ROW}] input[role="searchbox"] {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  padding: 0 !important;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--dsh-fold-text);
+  font-size: 13px;
+  line-height: 20px;
+}
+[${ATTR_SURFACE}] [${ATTR_SEARCH_ROW}] input[role="searchbox"]::placeholder {
+  color: var(--dsh-fold-faint);
+}
+/* A soft fade at the bottom of the list while more groups are below it, so a
+   clipped card never looks like the end of the list. Sticky inside the scroll
+   container, so it needs no positioned ancestor. */
+[${ATTR_SURFACE}] [id$="-models"]::after {
+  content: "";
+  display: block;
+  flex: none;
+  height: 30px;
+  margin-top: -30px;
+  position: sticky;
+  bottom: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, var(--dsh-fold-panel) 88%);
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+[${ATTR_SURFACE}] [id$="-models"][${ATTR_FADE}="1"]::after {
+  opacity: 1;
+}
 /* Archived providers and their synthetic archive group sit below the rest,
    without reordering the sections the shipped picker owns. */
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_ARCHIVED}],
@@ -238,101 +332,72 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 }
 /* The synthetic archive group reuses the provider frame, in quieter tones. */
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
-  --dsh-fold-group-radius: var(--dsh-fold-radius);
+  --dsh-fold-group-radius: var(--dsh-fold-r-card);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
-  margin: 3px 4px;
-  border: 1px dashed var(--dsh-fold-border-strong);
+  margin: 0 4px 6px;
+  border: 1px dashed var(--dsh-fold-edge);
   border-radius: var(--dsh-fold-group-radius);
-  background: color-mix(in srgb, var(--dsh-fold-card) 70%, transparent);
+  background: color-mix(in srgb, var(--dsh-fold-card) 60%, transparent);
   overflow: clip;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading] {
-  min-height: 40px;
+  min-height: 38px;
   margin: 0;
-  padding: 8px 11px;
+  padding: 8px 46px 8px 12px;
   border: 0;
-  border-bottom: 1px solid var(--dsh-fold-border);
+  border-bottom: 1px solid var(--dsh-fold-line);
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: var(--dsh-fold-card-head);
+  background: transparent;
   color: var(--dsh-fold-dim);
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 20px;
   cursor: pointer;
   user-select: none;
 }
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading][data-stuck] {
+  background: #10131a;
+}
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
   border-bottom-color: transparent;
   border-radius: calc(var(--dsh-fold-group-radius) - 1px);
-}
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]::after {
-  content: "";
-  flex: none;
-  margin-left: auto;
-  width: 0;
-  height: 0;
-  border-top: 5px solid currentColor;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  opacity: 0.85;
-  transition: opacity 140ms ease, transform 140ms ease;
-}
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading]:hover::after { opacity: 1; }
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading]::after {
-  transform: rotate(-90deg);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}][${ATTR_COLLAPSED}="1"] > [data-menu-group] {
   display: none;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading] {
-  display: flex;
-  align-items: center;
+  display: block;
   box-sizing: border-box;
-  gap: 6px;
-  min-height: 34px;
-  padding: 6px 12px;
-  border-radius: 6px;
+  min-height: 32px;
+  margin: 0;
+  padding: 6px 46px 6px 12px;
+  border: 0;
+  border-radius: 0;
   color: var(--dsh-fold-dim);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
   cursor: pointer;
   user-select: none;
   transition: background-color 140ms ease;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover {
-  background: color-mix(in srgb, var(--dsh-fold-accent) 8%, transparent);
+  background: color-mix(in srgb, var(--dsh-fold-accent) 9%, transparent);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > button[role="menuitemradio"] {
   display: none;
-}
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]::after {
-  content: "";
-  flex: none;
-  margin-left: auto;
-  width: 0;
-  height: 0;
-  border-top: 5px solid currentColor;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  opacity: 0.85;
-  transition: opacity 140ms ease, transform 140ms ease;
-}
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover::after {
-  opacity: 1;
-}
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading]::after {
-  transform: rotate(-90deg);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"] {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 30px;
   margin: 0;
-  padding-inline: 20px;
+  padding: 5px 20px;
   border: 0;
   border-radius: 0;
   background: transparent !important;
@@ -340,11 +405,12 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   font-size: 12px;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"] + button[role="menuitemradio"] {
-  border-top: 1px solid var(--dsh-fold-border);
+  border-top: 1px solid var(--dsh-fold-line);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > button[role="menuitemradio"]:focus-visible {
   background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent) !important;
+  color: var(--dsh-fold-text);
 }
 /* An archived provider lives only in the archive group; its original section
    stays mounted (and keeps React's handlers) but is not drawn twice. */
@@ -352,7 +418,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   display: none !important;
 }
 /* The right-click action menu, appended to <body> so the picker's overflow
-   cannot clip it. Refined glass surface with a soft elevated shadow. */
+   cannot clip it. Same palette and radius scale as the picker itself. */
 body > [${ATTR_CONTEXT_MENU}] {
   position: fixed;
   z-index: 2147483647;
@@ -360,13 +426,12 @@ body > [${ATTR_CONTEXT_MENU}] {
   max-height: 70vh;
   overflow-y: auto;
   padding: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  background: linear-gradient(180deg, #1c202b 0%, #141821 100%);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.5), 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
-  color: #e7e9f0;
+  border: 1px solid var(--dsh-fold-edge, rgba(255, 255, 255, 0.12));
+  border-radius: var(--dsh-fold-r-menu, 10px);
+  background: #171a22;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  color: #eef0f6;
   font: var(--dsw-font-body-m, 13px/1.4 inherit);
-  backdrop-filter: blur(16px);
 }
 body > [${ATTR_CONTEXT_MENU}] button {
   display: flex;
@@ -374,9 +439,9 @@ body > [${ATTR_CONTEXT_MENU}] button {
   gap: 10px;
   box-sizing: border-box;
   width: 100%;
-  padding: 9px 11px;
+  padding: 8px 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--dsh-fold-r-row, 6px);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -386,17 +451,17 @@ body > [${ATTR_CONTEXT_MENU}] button {
 }
 body > [${ATTR_CONTEXT_MENU}] button:hover,
 body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
-  background: color-mix(in srgb, #8493b2 16%, transparent);
+  background: color-mix(in srgb, #7f93c4 16%, transparent);
   color: #ffffff;
   outline: none;
 }
 body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
-  margin: 2px 4px 5px;
-  padding: 6px 8px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  color: #b9c4e0;
+  margin: 0 4px 4px;
+  padding: 6px 6px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #a2abbf;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.06em;
   cursor: default;
 }
@@ -406,35 +471,36 @@ body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
   gap: 10px;
 }
 /* CSS-drawn checkbox: a crisp rounded square with a checkmark drawn from two
-   borders, replacing the chunky unicode ☐/☑ glyphs. */
+   borders, replacing the chunky unicode glyphs. */
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check {
   position: relative;
   flex: none;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid #6b7691;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #6b7489;
   border-radius: 4px;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked {
-  border-color: #b9c4e0;
-  background: #b9c4e0;
+  border-color: #a2abbf;
+  background: #a2abbf;
 }
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   content: "";
   position: absolute;
-  left: 4px;
-  top: 1px;
+  left: 3.5px;
+  top: 0.5px;
   width: 4px;
   height: 8px;
-  border: solid #141821;
+  border: solid #171a22;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
 [${ATTR_SURFACE}] [id$="-models"]::-webkit-scrollbar {
   display: none !important;
 }
-/* A quiet utility row above the model list, matching the picker's menu rows. */
+/* A quiet utility row above the model list, aligned to the same left edge as
+   the provider headings and the model rows. */
 [${ATTR_SURFACE}] [${ATTR_LOCATE}] {
   box-sizing: border-box;
   flex: none;
@@ -444,10 +510,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   gap: 8px;
   width: 100%;
   min-height: 32px;
-  margin: 2px 0 4px;
-  padding: 5px 8px;
+  margin: 0 0 6px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--dsh-fold-r-row);
   background: transparent;
   color: var(--dsh-fold-dim, inherit);
   font: inherit;
@@ -460,8 +526,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 [${ATTR_SURFACE}] [${ATTR_LOCATE}] [data-fold-locate-icon] {
   display: block;
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   color: var(--dsh-fold-faint, currentColor);
 }
 [${ATTR_SURFACE}] [${ATTR_LOCATE}]:hover {
@@ -491,6 +557,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 }
 @media (prefers-reduced-motion: reduce) {
   [${ATTR_SURFACE}] [${ATTR_LOCATE}],
+  [${ATTR_SURFACE}] [id$="-models"]::after,
   section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading],
   section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
     transition: none;
@@ -507,10 +574,20 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"] {
   background: transparent !important;
   box-shadow: none !important;
+  color: var(--dsh-fold-dim);
 }
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"]:focus-visible {
   background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent) !important;
+  color: var(--dsh-fold-text);
+}
+/* The selected model is the one row that stays bright, with its trailing check
+   in the accent colour, so it can be found without opening every provider. */
+[${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"][aria-checked="true"] {
+  color: var(--dsh-fold-text);
+}
+[${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"][aria-checked="true"] > span:last-child {
+  color: var(--dsh-fold-accent);
 }
 /* The provider heading and its model rows share the section's single frame.
    The first model touches the heading; only model-to-model separators remain. */
@@ -518,18 +595,20 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
+  min-height: 32px;
   margin: 0;
-  padding-inline: 12px;
+  padding: 6px 12px;
   border: 0;
   border-radius: 0;
   background: transparent !important;
+  font-size: 13px;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"] + button[role="menuitemradio"] {
-  border-top: 1px solid var(--dsh-fold-border);
+  border-top: 1px solid var(--dsh-fold-line);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:last-of-type {
-  border-bottom-left-radius: calc(var(--dsh-fold-radius) - 1px);
-  border-bottom-right-radius: calc(var(--dsh-fold-radius) - 1px);
+  border-bottom-left-radius: calc(var(--dsh-fold-group-radius) - 1px);
+  border-bottom-right-radius: calc(var(--dsh-fold-group-radius) - 1px);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:focus-visible {
@@ -589,6 +668,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      * other menu is left alone instead of growing a disclosure triangle.
      */
     const isProviderGroup = (rows) => rows.some(row => row.querySelector('[data-provider-id]') !== null)
+
+    const visibleCountOf = (rows) => rows.reduce((total, row) => total + (isModelHidden(row) ? 0 : 1), 0)
 
     /** The provider id of a group, read from a row's label wrapper. */
     const providerKeyOf = (section, rows) => {
@@ -691,6 +772,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       writeArchived(ids)
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
+        updateFade(container)
       }
     }
 
@@ -759,6 +841,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const nestedHeading = document.createElement('div')
         nestedHeading.setAttribute('data-menu-group-heading', '')
         nestedHeading.textContent = (section.querySelector('[data-menu-group-heading]')?.textContent ?? key).trim()
+        // A folded archived provider still says how many models it holds.
+        setAttribute(nestedHeading, ATTR_COUNT, String(visibleCountOf(rows)))
         nested.appendChild(nestedHeading)
         for (const row of rows) {
           const copy = row.cloneNode(true)
@@ -825,6 +909,34 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     }
 
     /**
+     * Tag the menu's own search row so the stylesheet can restyle it. The
+     * shipped input is wrapped in an anonymous span, so the row is found by
+     * walking up to the nearest div that is a direct child of the menu card.
+     */
+    const markSearchRow = (surface) => {
+      const input = surface.querySelector('input[role="searchbox"]') ?? surface.querySelector('input')
+      if (input === null) return
+      // Walk up to the surface's own child that holds the field, whatever the
+      // shipped input is wrapped in.
+      let row = input
+      while (row.parentElement !== surface) {
+        const parent = row.parentElement
+        if (parent === null) return
+        row = parent
+      }
+      if (!row.matches('[id$="-models"]')) setAttribute(row, ATTR_SEARCH_ROW, '')
+    }
+
+    /**
+     * Flag the list when more groups sit below the visible area, so the
+     * stylesheet can fade the bottom edge instead of hard-cutting it.
+     */
+    const updateFade = (container) => {
+      const overflow = container.scrollHeight - container.clientHeight - container.scrollTop
+      setAttribute(container, ATTR_FADE, overflow > 2 ? '1' : null)
+    }
+
+    /**
      * Bring one open model menu in line with the fold policy: provider groups
      * highlighted, archived providers moved into the archive group, only the
      * active provider expanded, every other one collapsed. A query temporarily
@@ -852,6 +964,14 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         setAttribute(section, ATTR_COLLAPSIBLE, '1')
         setAttribute(section, ATTR_PROVIDER, '')
         setAttribute(section, ATTR_ARCHIVED, archived.has(key) ? '' : null)
+        // The provider holding the selected model is marked so the stylesheet
+        // can tint its edge: the current choice stays findable while folded.
+        setAttribute(section, ATTR_CURRENT, key !== '' && key === current ? '' : null)
+        // A folded heading still reports how many models it holds.
+        const heading = section.querySelector(':scope > [data-menu-group-heading]')
+        if (heading !== null) {
+          setAttribute(heading, ATTR_COUNT, String(visibleCountOf(rows)))
+        }
         // Mark each hidden model row so the stylesheet removes it. This stays
         // in the shipped DOM (only an attribute changes), so React keeps the
         // row and its click handlers intact; "show hidden" simply clears it.
@@ -940,6 +1060,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       // Two frames: one to apply the expansion, one to scroll after layout.
       laterFrame(() => laterFrame(() => {
         checked.scrollIntoView({ block: 'nearest' })
+        updateFade(container)
       }))
     }
 
@@ -1043,6 +1164,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       writeHidden(ids)
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
+        updateFade(container)
       }
     }
 
@@ -1059,6 +1181,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       writeHidden(ids)
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
+        updateFade(container)
       }
     }
 
@@ -1154,8 +1277,12 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const containers = document.querySelectorAll('[id$="-models"][role="menu"]')
         for (const container of containers) {
           const surface = surfaceOf(container)
-          if (surface !== null) setAttribute(surface, ATTR_SURFACE, '')
+          if (surface !== null) {
+            setAttribute(surface, ATTR_SURFACE, '')
+            markSearchRow(surface)
+          }
           decorate(container)
+          updateFade(container)
           if (surface === null) continue
           if (container.querySelector(':scope > [data-menu-group]') !== null) {
             installLocateButton(surface, container, surface.querySelector(`[${ATTR_LOCATE}]`))
@@ -1297,7 +1424,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           const container = archiveHeader.closest('[id$="-models"][role="menu"]')
           const collapsed = !archiveHeader.hasAttribute(ATTR_COLLAPSED)
           setAttribute(archiveHeader, ATTR_COLLAPSED, collapsed ? '1' : null)
-          if (container !== null) setAttribute(container, ATTR_ARCHIVE_OPEN, collapsed ? null : '')
+          if (container !== null) {
+            setAttribute(container, ATTR_ARCHIVE_OPEN, collapsed ? null : '')
+            updateFade(container)
+          }
           event.preventDefault()
           event.stopPropagation()
           return
@@ -1312,6 +1442,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             // right-click menu so a click can never eject it by accident.
             const collapsed = !nested.hasAttribute(ATTR_COLLAPSED)
             setAttribute(nested, ATTR_COLLAPSED, collapsed ? '1' : null)
+            const container = archiveHeader.closest('[id$="-models"][role="menu"]')
+            if (container !== null) updateFade(container)
           } else if (target.closest('button[role="menuitemradio"]') !== null) {
             const copy = target.closest('button[role="menuitemradio"]')
             const container = archiveHeader.closest('[id$="-models"][role="menu"]')
@@ -1331,6 +1463,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const { section, container } = foldable
         const collapsed = !section.hasAttribute(ATTR_COLLAPSED)
         setAttribute(section, ATTR_COLLAPSED, collapsed ? '1' : null)
+        updateFade(container)
         event.preventDefault()
         event.stopPropagation()
         // The row the keyboard is on may just have been hidden; hand it to a
@@ -1403,6 +1536,15 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         schedule()
       }
 
+      /** Scrolling the list changes whether more groups sit below the fold. */
+      const onScroll = (event) => {
+        if (state.disposed) return
+        const target = event.target
+        if (!(target instanceof Element)) return
+        if (!target.matches('[id$="-models"][role="menu"]')) return
+        updateFade(target)
+      }
+
       const observer = new MutationObserver((records) => {
         if (state.disposed) return
         let relevant = false
@@ -1432,6 +1574,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       document.addEventListener('click', onClick, true)
       document.addEventListener('keydown', onKeyDown, true)
       document.addEventListener('input', onInput, true)
+      // Capture phase, because a scroll event does not bubble from the list.
+      document.addEventListener('scroll', onScroll, true)
       run()
 
       // A handle for diagnosis from the page console; removed on disposal.
@@ -1449,8 +1593,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         document.removeEventListener('click', onClick, true)
         document.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('input', onInput, true)
+        document.removeEventListener('scroll', onScroll, true)
         for (const section of document.querySelectorAll(`[${ATTR_MODEL_HIDDEN}]`)) section.removeAttribute(ATTR_MODEL_HIDDEN)
-        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_ARCHIVED}], [${ATTR_ARCHIVE_HEADER}], [${ATTR_ARCHIVE_SIGNATURE}], [${ATTR_ARCHIVE_KEY}], [${ATTR_ARCHIVE_OPEN}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
+        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_ARCHIVED}], [${ATTR_ARCHIVE_HEADER}], [${ATTR_ARCHIVE_SIGNATURE}], [${ATTR_ARCHIVE_KEY}], [${ATTR_ARCHIVE_OPEN}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}], [${ATTR_CURRENT}], [${ATTR_COUNT}], [${ATTR_FADE}]`)) {
           section.removeAttribute(ATTR_COLLAPSIBLE)
           section.removeAttribute(ATTR_COLLAPSED)
           section.removeAttribute(ATTR_PROVIDER)
@@ -1465,9 +1610,15 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           section.removeAttribute(ATTR_SEARCHING)
           section.removeAttribute(ATTR_SCROLL_TOP)
           section.removeAttribute(ATTR_FLASH)
+          section.removeAttribute(ATTR_CURRENT)
+          section.removeAttribute(ATTR_COUNT)
+          section.removeAttribute(ATTR_FADE)
         }
         closeContextMenu()
-        for (const surface of document.querySelectorAll(`[${ATTR_SURFACE}]`)) surface.removeAttribute(ATTR_SURFACE)
+        for (const surface of document.querySelectorAll(`[${ATTR_SURFACE}]`)) {
+          surface.removeAttribute(ATTR_SURFACE)
+          for (const row of surface.querySelectorAll(`[${ATTR_SEARCH_ROW}]`)) row.removeAttribute(ATTR_SEARCH_ROW)
+        }
         for (const locate of document.querySelectorAll(`[${ATTR_LOCATE}]`)) locate.remove()
         style.remove()
         if (globalThis.__dshModelGroupFold !== undefined) delete globalThis.__dshModelGroupFold
