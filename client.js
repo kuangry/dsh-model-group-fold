@@ -130,7 +130,7 @@ window.__ModuleLoader__.load({
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
-  margin: 5px 4px 9px;
+  margin: 3px 4px;
   border: 1px solid var(--dsh-fold-border);
   border-radius: var(--dsh-fold-group-radius);
   background: var(--dsh-fold-card);
@@ -241,7 +241,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   flex-direction: column;
   gap: 0 !important;
   padding: 0 !important;
-  margin: 5px 4px 9px;
+  margin: 3px 4px;
   border: 1px dashed var(--dsh-fold-border-strong);
   border-radius: var(--dsh-fold-group-radius);
   background: color-mix(in srgb, var(--dsh-fold-card) 70%, transparent);
