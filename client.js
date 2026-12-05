@@ -158,12 +158,15 @@ window.__ModuleLoader__.load({
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "供应商";
   flex: none;
-  color: var(--dsh-fold-accent);
+  color: #c4d2f5;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 14px;
-  opacity: 0.9;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--dsh-fold-accent) 20%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dsh-fold-accent) 45%, transparent);
 }
 :lang(en) [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]::before {
   content: "PROVIDER";
