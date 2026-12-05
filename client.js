@@ -111,10 +111,9 @@ window.__ModuleLoader__.load({
   padding: 0 !important;
   margin: 5px 4px 9px;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-left: 3px solid var(--dsw-alias-state-business-primary);
+  border-left: 3px solid #3a3a3a;
   border-radius: var(--dsh-fold-group-radius);
-  /* Solid black frame: no tinted/glassy fill, the blue accent stays only on
-     the left rail and the provider label. */
+  /* Solid black frame; every accent is neutral so nothing reads as blue. */
   background: #000000;
   /* Clip scrolling/hovering children to the rounded frame. Unlike overflow:
      hidden, overflow: clip creates no scroll container, so the native sticky
@@ -130,7 +129,7 @@ window.__ModuleLoader__.load({
   padding: 8px 10px;
   border: 0;
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: var(--dsw-alias-menu-group-header-fill);
+  background: #000000;
   color: var(--dsw-alias-label-primary);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
@@ -141,10 +140,10 @@ window.__ModuleLoader__.load({
   content: "供应商";
   flex: none;
   padding: 2px 6px;
-  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
+  border: 1px solid #333333;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-  color: var(--dsw-alias-state-business-primary);
+  background: #1a1a1a;
+  color: #9a9a9a;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -155,7 +154,7 @@ window.__ModuleLoader__.load({
   letter-spacing: 0.05em;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]:hover {
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  background: #141414;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
@@ -233,7 +232,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   padding: 8px 10px;
   border: 0;
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: var(--dsw-alias-menu-group-header-fill);
+  background: #000000;
   color: var(--dsw-alias-label-secondary);
   font-size: 15px;
   font-weight: 600;
@@ -279,7 +278,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   transition: background-color 120ms ease;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: #141414;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > button[role="menuitemradio"] {
   display: none;
