@@ -111,17 +111,16 @@ window.__ModuleLoader__.load({
   padding: 0 !important;
   margin: 5px 4px 9px;
   border: 1px solid var(--dsw-alias-border-l1);
-  border-left: 3px solid #3a3a3a;
+  border-left: 3px solid var(--dsw-alias-state-business-primary);
   border-radius: var(--dsh-fold-group-radius);
-  /* Solid black frame; every accent is neutral so nothing reads as blue. */
-  background: #000000;
+  /* Provider cards keep their original native fill; only the surrounding
+     dropdown panel is forced black. */
+  background: var(--dsw-alias-bg-module-platform);
   /* Clip scrolling/hovering children to the rounded frame. Unlike overflow:
      hidden, overflow: clip creates no scroll container, so the native sticky
      heading keeps working and no covered corner turns square. */
   overflow: clip;
   background-clip: padding-box;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 3px 14px rgba(0, 0, 0, 0.4);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading] {
   min-height: 40px;
@@ -129,7 +128,7 @@ window.__ModuleLoader__.load({
   padding: 8px 10px;
   border: 0;
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: #000000;
+  background: var(--dsw-alias-menu-group-header-fill);
   color: var(--dsw-alias-label-primary);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}][${ATTR_COLLAPSED}="1"] > [data-menu-group-heading] {
@@ -140,10 +139,10 @@ window.__ModuleLoader__.load({
   content: "供应商";
   flex: none;
   padding: 2px 6px;
-  border: 1px solid #333333;
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 24%, transparent);
   border-radius: 999px;
-  background: #1a1a1a;
-  color: #9a9a9a;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -154,7 +153,7 @@ window.__ModuleLoader__.load({
   letter-spacing: 0.05em;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > [data-menu-group-heading]:hover {
-  background: #141414;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
@@ -193,6 +192,9 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   max-height: ${MENU_HEIGHT_PX}px !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
+  /* The whole dropdown panel goes solid black, including the search header.
+     Provider cards keep their own (unchanged) fill. */
+  background: #000000 !important;
 }
 [${ATTR_SURFACE}] [id$="-models"] {
   flex: 1 1 auto !important;
@@ -223,7 +225,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   border: 1px solid var(--dsw-alias-border-l1);
   border-left: 3px solid var(--dsw-alias-label-tertiary, var(--dsw-alias-border-l1));
   border-radius: var(--dsh-fold-group-radius);
-  background: #000000;
+  background: var(--dsw-alias-bg-module-platform);
   overflow: clip;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group-heading] {
@@ -232,7 +234,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   padding: 8px 10px;
   border: 0;
   border-radius: calc(var(--dsh-fold-group-radius) - 1px) calc(var(--dsh-fold-group-radius) - 1px) 0 0;
-  background: #000000;
+  background: var(--dsw-alias-menu-group-header-fill);
   color: var(--dsw-alias-label-secondary);
   font-size: 15px;
   font-weight: 600;
@@ -278,7 +280,7 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   transition: background-color 120ms ease;
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group] > [data-menu-group-heading]:hover {
-  background: #141414;
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] > [data-menu-group][${ATTR_COLLAPSED}="1"] > button[role="menuitemradio"] {
   display: none;
