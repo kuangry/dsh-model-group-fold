@@ -8,6 +8,7 @@ A DeepSeek Harness Web plugin that makes each provider group in the composer's m
 - Provider headings carry a small "Provider" label and an opaque header fill; a blue rail marks the group's left edge, and the heading and its model rows share one continuous solid frame, with the first row touching the heading.
 - Click a heading to collapse or expand that group temporarily. Each time the menu is reopened it resets: only the provider of the current model is expanded, all others collapsed.
 - **Right-click** a provider heading to open an action menu. Choose **Archive & fold** to store that provider in a persistent archive group at the bottom. Each archived provider starts folded and can still be expanded or collapsed with a left click on its heading; to restore one, **right-click it** and choose **Unarchive**.
+- **Right-click a model** and choose **Hide this model** to hide just that model from the menu, persisted across sessions. **Right-click its provider** heading afterwards and the menu offers **Show hidden models (N)**, which reveals every hidden model under that provider at once.
 - Typing in the menu's search box opens every group, so a search still reaches every model.
 - The list starts at the very top on each open instead of jumping to the active model at the bottom; a "locate current model" button above the list expands the active provider, scrolls to the checked row and pulses it briefly.
 - The model-picker window is pinned to 300×400 px: choosing, folding, searching, or adding models never resizes it, and the list has no visible scrollbar.
@@ -26,7 +27,7 @@ Or add it from the DSH plugin page. Enable the bundle, then open the model menu 
 
 - Folding is mouse-driven: click a group heading. The arrow keys keep working as before and simply skip the models inside a collapsed group, and the search box still reaches every model.
 - The plugin decorates the existing menu instead of replacing the model button, so it does not change the menu's look and does not compete with other plugins that take over the model picker. Turning the plugin off restores the plain list.
-- Fold state lasts only for the current menu session; reopening the menu restores the default. Only the archive membership is persisted in localStorage.
+- Fold state lasts only for the current menu session; reopening the menu restores the default. Only archive membership and hidden-model state are persisted in localStorage.
 
 ## License
 

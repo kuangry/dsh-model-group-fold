@@ -80,6 +80,10 @@ window.__ModuleLoader__.load({
     const ARCHIVE_STORAGE_KEY = 'dsh-model-group-fold:archived-providers'
     /** The synthetic group's own fold state, remembered per menu session only. */
     const ATTR_ARCHIVE_OPEN = 'data-fold-archive-open'
+    /** On a model row: it is hidden from the picker at the user's request. */
+    const ATTR_MODEL_HIDDEN = 'data-fold-model-hidden'
+    /** Persistent hidden models, keyed by stable provider id + model id. */
+    const HIDDEN_STORAGE_KEY = 'dsh-model-group-fold:hidden-models'
 
     /**
      * The only visual change: a disclosure triangle on a foldable heading, and
@@ -181,6 +185,10 @@ section[data-menu-group][data-fold-collapsible="1"][data-fold-collapsed="1"] > [
 }
 section[data-menu-group][data-fold-collapsed="1"] > button {
   display: none;
+}
+/* Individually hidden models never render, even in an open group. */
+[${ATTR_SURFACE}] [id$="-models"] button[role="menuitemradio"][${ATTR_MODEL_HIDDEN}] {
+  display: none !important;
 }
 /* Fixed model-picker geometry: only the model-picker surface, tagged by the
    plugin when its model list mounts, is pinned; other dropdowns are untouched. */
@@ -561,6 +569,45 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
     const isArchived = (key) => readArchived().has(key)
 
     /**
+     * Hidden models persist in localStorage as "providerId\u0000modelId" keys.
+     * The ids come from the shipped `data-model-id` attribute, so a rename of
+     * the visible label does not lose the preference. Storage failures fall
+     * back to an in-memory set for this session.
+     */
+    let hiddenMemory = null
+    const modelKey = (row) => {
+      const label = row.querySelector('[data-provider-id][data-model-id]')
+      if (label === null) return ''
+      const provider = label.getAttribute('data-provider-id')
+      const model = label.getAttribute('data-model-id')
+      return provider === null || model === null ? '' : `${provider}\u0000${model}`
+    }
+    const readHidden = () => {
+      if (hiddenMemory !== null) return new Set(hiddenMemory)
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(HIDDEN_STORAGE_KEY) ?? '[]')
+        return new Set(Array.isArray(parsed) ? parsed.filter(id => typeof id === 'string') : [])
+      } catch {
+        hiddenMemory = new Set()
+        return new Set(hiddenMemory)
+      }
+    }
+    const writeHidden = (ids) => {
+      hiddenMemory = new Set(ids)
+      try {
+        window.localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...ids]))
+      } catch {
+        // Persistence unavailable: hiddenMemory remains authoritative this session.
+      }
+    }
+    const isModelHidden = (row) => {
+      const key = modelKey(row)
+      return key !== '' && readHidden().has(key)
+    }
+    /** How many models of one provider are hidden right now. */
+    const hiddenCountOf = (section) => rowsOf(section).filter(isModelHidden).length
+
+    /**
      * Persist an archive change, then re-decorate every open menu so the new
      * membership is reflected without waiting for the next MutationObserver.
      */
@@ -646,6 +693,9 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
           copy.removeAttribute('data-highlighted')
           copy.removeAttribute(ATTR_FLASH)
           copy.setAttribute(ATTR_ARCHIVE_KEY, key)
+          // Carry the hidden state so a row hidden in the main list also stays
+          // out of the archive copy; showing it again reveals it in both.
+          setAttribute(copy, ATTR_MODEL_HIDDEN, isModelHidden(row) ? '' : null)
           nested.appendChild(copy)
         }
         group.appendChild(nested)
@@ -713,6 +763,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
       const wasSearching = container.hasAttribute(ATTR_SEARCHING)
       const wasForced = wasSearching
       const archived = readArchived()
+      const hidden = readHidden()
       const surface = surfaceOf(container)
       setAttribute(container, ATTR_SEARCHING, forced ? '' : null)
       const sections = [...container.querySelectorAll(':scope > [data-menu-group]')]
@@ -728,6 +779,12 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         setAttribute(section, ATTR_COLLAPSIBLE, '1')
         setAttribute(section, ATTR_PROVIDER, '')
         setAttribute(section, ATTR_ARCHIVED, archived.has(key) ? '' : null)
+        // Mark each hidden model row so the stylesheet removes it. This stays
+        // in the shipped DOM (only an attribute changes), so React keeps the
+        // row and its click handlers intact; "show hidden" simply clears it.
+        for (const row of rows) {
+          setAttribute(row, ATTR_MODEL_HIDDEN, isModelHidden(row) ? '' : null)
+        }
       }
 
       installArchiveGroup(container, sections, archived)
@@ -832,27 +889,31 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
       }
     }
 
-    /** Show the provider action menu at the right-click point. */
-    const openContextMenu = (event, section, container) => {
+    /**
+     * Show an action menu at the right-click point. `actions` is an array of
+     * { label, run } descriptors; every descriptor becomes one menu item.
+     */
+    const openContextMenu = (event, actions) => {
       closeContextMenu()
-      const rows = rowsOf(section)
-      const key = section.getAttribute(ATTR_ARCHIVE_KEY) ?? providerKeyOf(section, rows)
-      if (key === '') return
+      if (actions.length === 0) return
       const menu = document.createElement('div')
       menu.setAttribute(ATTR_CONTEXT_MENU, '')
       menu.setAttribute('role', 'menu')
-      const action = document.createElement('button')
-      action.type = 'button'
-      action.setAttribute('role', 'menuitem')
-      const archived = isArchived(key)
-      action.textContent = archived ? '取消归档折叠' : '归档折叠（存起不用的供应商）'
-      action.addEventListener('click', (click) => {
-        setArchived(key, !archived)
-        closeContextMenu()
-        click.preventDefault()
-        click.stopPropagation()
-      })
-      menu.appendChild(action)
+      const buttons = []
+      for (const item of actions) {
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.setAttribute('role', 'menuitem')
+        button.textContent = item.label
+        button.addEventListener('click', (click) => {
+          closeContextMenu()
+          item.run()
+          click.preventDefault()
+          click.stopPropagation()
+        })
+        menu.appendChild(button)
+        buttons.push(button)
+      }
       // The shipped picker closes on any document mousedown outside its card,
       // so a click on this detached menu must not reach that listener, and
       // must not move focus off the picker either.
@@ -871,7 +932,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
       // Deliberately no focus() here. The shipped picker closes itself from its
       // own blur handler the moment focus leaves its card, so focusing this
       // detached menu would dismiss the model list it belongs to. Focus stays
-      // on the picker's search field; Enter below still activates the action.
+      // on the picker's search field; Enter still activates the first action.
       const onOutside = (outside) => {
         if (menu.contains(outside.target)) return
         closeContextMenu()
@@ -885,7 +946,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         if (pressed.key === 'Enter') {
           pressed.preventDefault()
           pressed.stopPropagation()
-          action.click()
+          buttons[0]?.click()
         }
       }
       contextMenuCleanup = () => {
@@ -898,6 +959,31 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         document.addEventListener('pointerdown', onOutside, true)
         document.addEventListener('keydown', onKey, true)
       }, 0)
+    }
+
+    /** Hide one model row, persist the choice, and refresh every open menu. */
+    const hideModel = (row) => {
+      const key = modelKey(row)
+      if (key === '') return
+      const ids = readHidden()
+      ids.add(key)
+      writeHidden(ids)
+      for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
+        decorate(container)
+      }
+    }
+
+    /** Reveal every hidden model of one provider, including archive copies. */
+    const showHiddenOf = (section) => {
+      const ids = readHidden()
+      for (const row of rowsOf(section)) {
+        const key = modelKey(row)
+        if (key !== '') ids.delete(key)
+      }
+      writeHidden(ids)
+      for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
+        decorate(container)
+      }
     }
 
     /** Mount the stylesheet, the observer and the delegated listeners. */
@@ -963,22 +1049,69 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         event.preventDefault()
       }
 
-      /** Right-click a provider heading to open the archive action menu. */
+      /** Right-click a model row to hide it, or a provider heading for actions. */
       const onContextMenu = (event) => {
         closeContextMenu()
         const target = event.target
         if (!(target instanceof Element)) return
         if (target.closest(`[${ATTR_CONTEXT_MENU}]`) !== null) return
         const archiveHeader = target.closest(`section[${ATTR_ARCHIVE_HEADER}]`)
+
+        // Right-click a model row: offer to hide that one model. Copies in the
+        // archive are mapped back to their shipped row so hiding works there too.
+        const row = target.closest('button[role="menuitemradio"]')
+        if (row !== null) {
+          const container = row.closest('[id$="-models"][role="menu"]')
+          if (container === null) return
+          let original = row
+          if (archiveHeader !== null) original = originalRowFor(row, container) ?? row
+          if (isModelHidden(original)) return
+          openContextMenu(event, [{
+            label: '隐藏该模型',
+            run: () => hideModel(original),
+          }])
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
+
+        // Right-click a provider heading: archive / unarchive plus a menu to
+        // reveal any models hidden under that provider.
         if (archiveHeader === null) {
           const foldable = foldableOf(target)
-          if (foldable !== null) openContextMenu(event, foldable.section, foldable.container)
+          if (foldable === null) return
+          const { section } = foldable
+          const rows = rowsOf(section)
+          const key = providerKeyOf(section, rows)
+          if (key === '') return
+          const archived = isArchived(key)
+          const actions = [{
+            label: archived ? '取消归档折叠' : '归档折叠（存起不用的供应商）',
+            run: () => setArchived(key, !archived),
+          }]
+          const hiddenCount = hiddenCountOf(section)
+          if (hiddenCount > 0) actions.push({
+            label: `显示被隐藏的模型 (${hiddenCount})`,
+            run: () => showHiddenOf(section),
+          })
+          openContextMenu(event, actions)
         } else {
-          // Right-clicking a provider inside the archive opens the same action
-          // menu, which offers "取消归档折叠"; it must not restore it silently.
+          // Right-clicking a provider inside the archive opens the same actions.
           const nested = target.closest(`section[${ATTR_ARCHIVE_HEADER}] [data-menu-group][${ATTR_ARCHIVE_KEY}]`)
           const container = archiveHeader.closest('[id$="-models"][role="menu"]')
-          if (nested !== null && container !== null) openContextMenu(event, nested, container)
+          if (nested === null || container === null) return
+          const key = nested.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
+          if (key === '') return
+          const actions = [{
+            label: '取消归档折叠',
+            run: () => setArchived(key, false),
+          }]
+          const hiddenCount = hiddenCountOf(nested)
+          if (hiddenCount > 0) actions.push({
+            label: `显示被隐藏的模型 (${hiddenCount})`,
+            run: () => showHiddenOf(nested),
+          })
+          openContextMenu(event, actions)
         }
         event.preventDefault()
         event.stopPropagation()
@@ -1164,6 +1297,7 @@ body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
         document.removeEventListener('click', onClick, true)
         document.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('input', onInput, true)
+        for (const section of document.querySelectorAll(`[${ATTR_MODEL_HIDDEN}]`)) section.removeAttribute(ATTR_MODEL_HIDDEN)
         for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_ARCHIVED}], [${ATTR_ARCHIVE_HEADER}], [${ATTR_ARCHIVE_SIGNATURE}], [${ATTR_ARCHIVE_KEY}], [${ATTR_ARCHIVE_OPEN}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}]`)) {
           section.removeAttribute(ATTR_COLLAPSIBLE)
           section.removeAttribute(ATTR_COLLAPSED)
