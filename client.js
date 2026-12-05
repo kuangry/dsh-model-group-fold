@@ -418,28 +418,39 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   display: none !important;
 }
 /* The right-click action menu, appended to <body> so the picker's overflow
-   cannot clip it. Same palette and radius scale as the picker itself. */
+   cannot clip it. It reads as one elevated surface above the picker cards: a
+   lighter fill, one hairline edge, and the same row radius the cards use. */
 body > [${ATTR_CONTEXT_MENU}] {
   position: fixed;
   z-index: 2147483647;
-  min-width: 196px;
-  max-height: 70vh;
+  box-sizing: border-box;
+  min-width: 188px;
+  max-width: 280px;
+  max-height: 60vh;
+  overflow-x: hidden;
   overflow-y: auto;
-  padding: 5px;
-  border: 1px solid var(--dsh-fold-edge, rgba(255, 255, 255, 0.12));
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: var(--dsh-fold-r-menu, 10px);
-  background: #171a22;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
-  color: #eef0f6;
-  font: var(--dsw-font-body-m, 13px/1.4 inherit);
+  background: #1b1f29;
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.45),
+    0 18px 44px rgba(0, 0, 0, 0.55),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+  color: #dfe4ee;
+  font-size: 13px;
+  line-height: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 body > [${ATTR_CONTEXT_MENU}] button {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   box-sizing: border-box;
   width: 100%;
-  padding: 8px 10px;
+  min-height: 30px;
+  padding: 6px 8px;
   border: 0;
   border-radius: var(--dsh-fold-r-row, 6px);
   background: transparent;
@@ -451,48 +462,87 @@ body > [${ATTR_CONTEXT_MENU}] button {
 }
 body > [${ATTR_CONTEXT_MENU}] button:hover,
 body > [${ATTR_CONTEXT_MENU}] button:focus-visible {
-  background: color-mix(in srgb, #7f93c4 16%, transparent);
+  background: rgba(255, 255, 255, 0.07);
   color: #ffffff;
   outline: none;
 }
-body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
-  margin: 0 4px 4px;
-  padding: 6px 6px 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+body > [${ATTR_CONTEXT_MENU}] button:active {
+  background: rgba(255, 255, 255, 0.11);
+}
+/* Icons are line glyphs in the meta colour, so the label stays the brightest
+   thing in the row and the icon only comes forward on hover. */
+body > [${ATTR_CONTEXT_MENU}] button svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: #6b7489;
+  transition: color 120ms ease;
+}
+body > [${ATTR_CONTEXT_MENU}] button:hover svg,
+body > [${ATTR_CONTEXT_MENU}] button:focus-visible svg {
   color: #a2abbf;
+}
+body > [${ATTR_CONTEXT_MENU}] .dsh-fold-menu-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The explanation lives in a second, quieter column instead of lengthening the
+   label, so the menu keeps one narrow measure. */
+body > [${ATTR_CONTEXT_MENU}] .dsh-fold-menu-hint {
+  flex: none;
+  color: #6b7489;
+  font-size: 11px;
+}
+body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 2px 4px 3px;
+  padding: 5px 4px 7px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  color: #6b7489;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   cursor: default;
+}
+body > [${ATTR_CONTEXT_MENU}] > [role="presentation"] .dsh-fold-menu-meta {
+  color: #565f73;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 body > [${ATTR_CONTEXT_MENU}] button[role="menuitemcheckbox"] {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 /* CSS-drawn checkbox: a crisp rounded square with a checkmark drawn from two
    borders, replacing the chunky unicode glyphs. */
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check {
   position: relative;
   flex: none;
-  width: 15px;
-  height: 15px;
-  border: 1.5px solid #6b7489;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #565f73;
   border-radius: 4px;
   transition: background-color 120ms ease, border-color 120ms ease;
 }
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked {
-  border-color: #a2abbf;
-  background: #a2abbf;
+  border-color: #7f93c4;
+  background: #7f93c4;
 }
 body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   content: "";
   position: absolute;
-  left: 3.5px;
+  left: 3px;
   top: 0.5px;
   width: 4px;
-  height: 8px;
-  border: solid #171a22;
+  height: 7.5px;
+  border: solid #14171f;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -773,6 +823,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
         updateFade(container)
+        // Archiving moves the anchored row out of sight, so the menu goes too.
+        repositionContextMenu()
       }
     }
 
@@ -1064,6 +1116,35 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       }))
     }
 
+    const SVG_NS = 'http://www.w3.org/2000/svg'
+    /** Line glyphs for the right-click menu, drawn on a 16×16 grid. */
+    const MENU_ICONS = {
+      hide: 'M2 8s2.3-4.5 6-4.5S14 8 14 8s-2.3 4.5-6 4.5S2 8 2 8Z M3 13L13 3',
+      archive: 'M2.5 3.5h11v3h-11z M3.5 6.5v6h9v-6 M6.5 9.5h3',
+      restore: 'M2.5 3.5h11v3h-11z M3.5 6.5v6h9v-6 M8 12V8.4 M6.3 10.1L8 8.4l1.7 1.7',
+      list: 'M6 4.5h7 M6 8h7 M6 11.5h7 M3 4.5h1.2 M3 8h1.2 M3 11.5h1.2',
+    }
+    /** One stroked icon element, or null for an unknown name. */
+    const menuIcon = (name) => {
+      const path = MENU_ICONS[name]
+      if (path === undefined) return null
+      const svg = document.createElementNS(SVG_NS, 'svg')
+      svg.setAttribute('viewBox', '0 0 16 16')
+      svg.setAttribute('fill', 'none')
+      svg.setAttribute('stroke', 'currentColor')
+      svg.setAttribute('stroke-width', '1.5')
+      svg.setAttribute('stroke-linecap', 'round')
+      svg.setAttribute('stroke-linejoin', 'round')
+      svg.setAttribute('aria-hidden', 'true')
+      const glyph = document.createElementNS(SVG_NS, 'path')
+      glyph.setAttribute('d', path)
+      svg.appendChild(glyph)
+      return svg
+    }
+
+    /** The row an open right-click menu is pinned to, so it can follow the list. */
+    let contextMenuAnchor = null
+
     /**
      * Close and remove any open right-click action menu, including the
      * document listeners and the delayed timer that installed them.
@@ -1072,6 +1153,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     let contextMenuTimer = null
     const closeContextMenu = () => {
       document.querySelector(`body > [${ATTR_CONTEXT_MENU}]`)?.remove()
+      contextMenuAnchor = null
       if (contextMenuTimer !== null) {
         window.clearTimeout(contextMenuTimer)
         pendingTimers.delete(contextMenuTimer)
@@ -1084,10 +1166,68 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     }
 
     /**
-     * Show an action menu at the right-click point. `actions` is an array of
-     * { label, run } descriptors; every descriptor becomes one menu item.
+     * Put the menu at the pointer and remember how far that is from its anchor
+     * row, so the same offset can be reapplied while the list scrolls.
      */
-    const openContextMenu = (event, actions) => {
+    const placeContextMenu = (menu, event, anchor) => {
+      const rect = menu.getBoundingClientRect()
+      const left = Math.min(event.clientX, window.innerWidth - rect.width - 4)
+      const top = Math.min(event.clientY, window.innerHeight - rect.height - 4)
+      const placedLeft = Math.max(4, left)
+      const placedTop = Math.max(4, top)
+      menu.style.left = `${placedLeft}px`
+      menu.style.top = `${placedTop}px`
+      if (!(anchor instanceof Element)) {
+        contextMenuAnchor = null
+        return
+      }
+      const anchorRect = anchor.getBoundingClientRect()
+      contextMenuAnchor = {
+        element: anchor,
+        container: anchor.closest('[id$="-models"][role="menu"]'),
+        dx: placedLeft - anchorRect.left,
+        dy: placedTop - anchorRect.top,
+      }
+    }
+
+    /**
+     * Move the open menu with the row it was opened on. The row scrolling out of
+     * the list, or being folded away, leaves nothing to point at, so the menu
+     * closes instead of floating over unrelated content.
+     */
+    const repositionContextMenu = () => {
+      const menu = document.querySelector(`body > [${ATTR_CONTEXT_MENU}]`)
+      if (menu === null) {
+        contextMenuAnchor = null
+        return
+      }
+      const anchor = contextMenuAnchor
+      if (anchor === null) return
+      if (!anchor.element.isConnected || !isRendered(anchor.element)) {
+        closeContextMenu()
+        return
+      }
+      const rect = anchor.element.getBoundingClientRect()
+      const frame = anchor.container === null ? null : anchor.container.getBoundingClientRect()
+      const outside = frame === null
+        ? rect.bottom < 0 || rect.top > window.innerHeight
+        : rect.bottom < frame.top + 2 || rect.top > frame.bottom - 2
+      if (outside) {
+        closeContextMenu()
+        return
+      }
+      const left = Math.min(rect.left + anchor.dx, window.innerWidth - menu.offsetWidth - 4)
+      const top = Math.min(rect.top + anchor.dy, window.innerHeight - menu.offsetHeight - 4)
+      menu.style.left = `${Math.max(4, left)}px`
+      menu.style.top = `${Math.max(4, top)}px`
+    }
+
+    /**
+     * Show an action menu at the right-click point. `actions` is an array of
+     * { label, hint, icon, run } descriptors; every descriptor becomes one menu
+     * item. `anchor` is the row the menu belongs to, so it can follow the list.
+     */
+    const openContextMenu = (event, actions, anchor) => {
       closeContextMenu()
       if (actions.length === 0) return
       const menu = document.createElement('div')
@@ -1098,7 +1238,18 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const button = document.createElement('button')
         button.type = 'button'
         button.setAttribute('role', 'menuitem')
-        button.textContent = item.label
+        const icon = menuIcon(item.icon ?? '')
+        if (icon !== null) button.appendChild(icon)
+        const label = document.createElement('span')
+        label.className = 'dsh-fold-menu-label'
+        label.textContent = item.label
+        button.appendChild(label)
+        if (item.hint !== undefined && item.hint !== '') {
+          const hint = document.createElement('span')
+          hint.className = 'dsh-fold-menu-hint'
+          hint.textContent = item.hint
+          button.appendChild(hint)
+        }
         button.addEventListener('click', (click) => {
           closeContextMenu()
           item.run()
@@ -1118,11 +1269,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       menu.addEventListener('mousedown', keepFocus, true)
       menu.addEventListener('pointerdown', keepFocus, true)
       document.body.appendChild(menu)
-      const rect = menu.getBoundingClientRect()
-      const left = Math.min(event.clientX, window.innerWidth - rect.width - 4)
-      const top = Math.min(event.clientY, window.innerHeight - rect.height - 4)
-      menu.style.left = `${Math.max(4, left)}px`
-      menu.style.top = `${Math.max(4, top)}px`
+      placeContextMenu(menu, event, anchor)
       // Deliberately no focus() here. The shipped picker closes itself from its
       // own blur handler the moment focus leaves its card, so focusing this
       // detached menu would dismiss the model list it belongs to. Focus stays
@@ -1182,6 +1329,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
         updateFade(container)
+        // The checklist's own provider may have just changed height.
+        repositionContextMenu()
       }
     }
 
@@ -1199,7 +1348,16 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       menu.setAttribute('role', 'menu')
       const heading = document.createElement('div')
       heading.setAttribute('role', 'presentation')
-      heading.textContent = '显示被隐藏的模型'
+      const headingText = document.createElement('span')
+      headingText.textContent = '显示被隐藏的模型'
+      const headingMeta = document.createElement('span')
+      headingMeta.className = 'dsh-fold-menu-meta'
+      const showCount = () => {
+        const shown = rows.reduce((total, row) => total + (isModelHidden(row) ? 0 : 1), 0)
+        headingMeta.textContent = `${shown}/${rows.length}`
+      }
+      showCount()
+      heading.append(headingText, headingMeta)
       menu.appendChild(heading)
       const keepFocus = (pressed) => {
         pressed.stopPropagation()
@@ -1218,6 +1376,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         box.setAttribute('aria-hidden', 'true')
         if (!isModelHidden(row)) box.classList.add('is-checked')
         const name = document.createElement('span')
+        name.className = 'dsh-fold-menu-label'
         name.textContent = modelLabelOf(row)
         item.append(box, name)
         item.setAttribute('aria-checked', isModelHidden(row) ? 'false' : 'true')
@@ -1226,17 +1385,14 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           setModelHidden(row, !nowHidden)
           box.classList.toggle('is-checked', nowHidden)
           item.setAttribute('aria-checked', nowHidden ? 'false' : 'true')
+          showCount()
           click.preventDefault()
           click.stopPropagation()
         })
         menu.appendChild(item)
       }
       document.body.appendChild(menu)
-      const rect = menu.getBoundingClientRect()
-      const left = Math.min(event.clientX, window.innerWidth - rect.width - 4)
-      const top = Math.min(event.clientY, window.innerHeight - rect.height - 4)
-      menu.style.left = `${Math.max(4, left)}px`
-      menu.style.top = `${Math.max(4, top)}px`
+      placeContextMenu(menu, event, section)
       const onOutside = (outside) => {
         if (menu.contains(outside.target)) return
         closeContextMenu()
@@ -1345,8 +1501,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           if (isModelHidden(original)) return
           openContextMenu(event, [{
             label: '隐藏该模型',
+            hint: '不再显示在列表里',
+            icon: 'hide',
             run: () => hideModel(original),
-          }])
+          }], row)
           event.preventDefault()
           event.stopPropagation()
           return
@@ -1364,15 +1522,19 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           const archived = isArchived(key)
           const at = { clientX: event.clientX, clientY: event.clientY }
           const actions = [{
-            label: archived ? '取消归档折叠' : '归档折叠（存起不用的供应商）',
+            label: archived ? '取消归档折叠' : '归档折叠',
+            hint: archived ? undefined : '存起不用的供应商',
+            icon: archived ? 'restore' : 'archive',
             run: () => setArchived(key, !archived),
           }]
           const hiddenCount = hiddenCountOf(section)
           if (hiddenCount > 0) actions.push({
-            label: `显示被隐藏的模型 (${hiddenCount})`,
+            label: '显示被隐藏的模型',
+            hint: String(hiddenCount),
+            icon: 'list',
             run: () => openHiddenChecklist(at, section),
           })
-          openContextMenu(event, actions)
+          openContextMenu(event, actions, section)
         } else {
           // Right-clicking a provider inside the archive opens the same actions.
           const nested = target.closest(`section[${ATTR_ARCHIVE_HEADER}] [data-menu-group][${ATTR_ARCHIVE_KEY}]`)
@@ -1383,14 +1545,17 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           const at = { clientX: event.clientX, clientY: event.clientY }
           const actions = [{
             label: '取消归档折叠',
+            icon: 'restore',
             run: () => setArchived(key, false),
           }]
           const hiddenCount = hiddenCountOf(nested)
           if (hiddenCount > 0) actions.push({
-            label: `显示被隐藏的模型 (${hiddenCount})`,
+            label: '显示被隐藏的模型',
+            hint: String(hiddenCount),
+            icon: 'list',
             run: () => openHiddenChecklist(at, nested),
           })
-          openContextMenu(event, actions)
+          openContextMenu(event, actions, nested)
         }
         event.preventDefault()
         event.stopPropagation()
@@ -1427,6 +1592,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           if (container !== null) {
             setAttribute(container, ATTR_ARCHIVE_OPEN, collapsed ? null : '')
             updateFade(container)
+            repositionContextMenu()
           }
           event.preventDefault()
           event.stopPropagation()
@@ -1443,7 +1609,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             const collapsed = !nested.hasAttribute(ATTR_COLLAPSED)
             setAttribute(nested, ATTR_COLLAPSED, collapsed ? '1' : null)
             const container = archiveHeader.closest('[id$="-models"][role="menu"]')
-            if (container !== null) updateFade(container)
+            if (container !== null) {
+              updateFade(container)
+              repositionContextMenu()
+            }
           } else if (target.closest('button[role="menuitemradio"]') !== null) {
             const copy = target.closest('button[role="menuitemradio"]')
             const container = archiveHeader.closest('[id$="-models"][role="menu"]')
@@ -1464,6 +1633,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const collapsed = !section.hasAttribute(ATTR_COLLAPSED)
         setAttribute(section, ATTR_COLLAPSED, collapsed ? '1' : null)
         updateFade(container)
+        repositionContextMenu()
         event.preventDefault()
         event.stopPropagation()
         // The row the keyboard is on may just have been hidden; hand it to a
@@ -1543,6 +1713,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         if (!(target instanceof Element)) return
         if (!target.matches('[id$="-models"][role="menu"]')) return
         updateFade(target)
+        // A right-click menu belongs to one row, so it has to ride along with it.
+        repositionContextMenu()
       }
 
       const observer = new MutationObserver((records) => {
