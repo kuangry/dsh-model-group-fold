@@ -2122,7 +2122,20 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       later(() => section.removeAttribute(ATTR_FLASH), 950)
       // Two frames: one to apply the expansion, one to scroll after layout.
       laterFrame(() => laterFrame(() => {
-        checked.scrollIntoView({ block: 'nearest' })
+        const anchor = section.querySelector('[data-menu-group-heading]') ?? checked
+        const view = container.getBoundingClientRect()
+        const item = anchor.getBoundingClientRect()
+        const position = item.top - view.top
+        // scrollIntoView({block:'nearest'}) parks a row that sits far down the
+        // list at the bottom edge, with most of the menu scrolled away above
+        // it. Keep the comfortable upper placement of the native view: if the
+        // provider already sits near the top leave the scroll alone (that is
+        // the view that reads well), otherwise pull its heading up just below
+        // the top of the pane — high in the visible list, but not jammed
+        // against the edge, with a little of the previous group still shown.
+        if (position < 0 || position > view.height * 0.4) {
+          container.scrollTop = Math.max(0, container.scrollTop + position - 40)
+        }
         updateFade(container)
       }))
     }
