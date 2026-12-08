@@ -24,6 +24,12 @@
  * Folding is operated with the mouse on a group heading. A search query expands
  * every group, which also keeps every model reachable from the keyboard: the
  * model pane focuses its search field on open.
+ *
+ * Provider sections are also pinned to a fixed order, so the list stops
+ * reshuffling itself: DSH's two built-in routes lead, then the providers in
+ * the order the Host configuration added them, and the archive group last.
+ * Only each section's display slot is set (CSS `order`), so the shipped picker
+ * still owns every node it rendered.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-model-group-fold',
@@ -84,6 +90,55 @@ window.__ModuleLoader__.load({
     const ATTR_MODEL_HIDDEN = 'data-fold-model-hidden'
     /** Persistent hidden models, keyed by stable provider id + model id. */
     const HIDDEN_STORAGE_KEY = 'dsh-model-group-fold:hidden-models'
+    /** Persistent first-seen provider order, keyed by stable provider id. */
+    const ORDER_STORAGE_KEY = 'dsh-model-group-fold:provider-order'
+    /** Set once that order has been laid out from the Host configuration. */
+    const ORDER_SEEDED_KEY = 'dsh-model-group-fold:provider-order-seeded'
+    /** Providers the user pinned to the very top, newest pin first. */
+    const TOP_STORAGE_KEY = 'dsh-model-group-fold:top-pinned-providers'
+    /** The arrangement the user dragged the provider cards into, top first. */
+    const MANUAL_STORAGE_KEY = 'dsh-model-group-fold:manual-order'
+    /** On a provider section: it is the card being dragged right now. */
+    const ATTR_DRAGGING = 'data-fold-dragging'
+    /** On a provider section: it is held but not yet lifted (press in progress). */
+    const ATTR_HOLDING = 'data-fold-holding'
+    /** On the group container: a drag is in progress, so nothing selects. */
+    const ATTR_DRAG_ACTIVE = 'data-fold-drag-active'
+    /** On the group container: one frame of reading the slots, settles off. */
+    const ATTR_DRAG_MEASURE = 'data-fold-drag-measure'
+    /** How long the left button has to rest on a heading before a drag starts. */
+    const DRAG_HOLD_MS = 320
+    /** How far the pointer may travel while holding before the drag is dropped. */
+    const DRAG_SLOP_PX = 6
+    /**
+     * How long the pick-up, the settling and the drop each take. The settle is
+     * the slowest: the list may take its time to make room behind a card that
+     * already answered the press. The drop is shorter than the lift so a card
+     * never looks like it is still held once it has landed.
+     */
+    const DRAG_SETTLE_MS = 200
+    const DRAG_DROP_MS = 180
+    /**
+     * What `ORDER_SEEDED_KEY` holds once the order was laid out by the current
+     * seeding rule. Bumped whenever that rule changes, so an installation that
+     * pinned an order under an older rule lays it out again from the Host
+     * configuration instead of keeping a stale list for good.
+     */
+    const ORDER_SEED_VERSION = '3'
+    /**
+     * The two routes DSH itself puts first in every model list. They are not
+     * "added" by anyone, so they keep the shipped priority and are pinned
+     * ahead of everything the user configured.
+     */
+    const PINNED_FIRST = ['deepseek-account', 'deepseek-official']
+    /** On a provider section: the slot it is pinned to in that fixed order. */
+    const ATTR_RANK = 'data-fold-rank'
+    /**
+     * The slot the synthetic archive group takes. It has to stay below every
+     * pinned provider, and the pinned slots grow one by one, so it sits at the
+     * end of the number line instead of at a fixed position.
+     */
+    const ARCHIVE_ORDER = 1000000
     /** On a provider section: it holds the model that is currently selected. */
     const ATTR_CURRENT = 'data-fold-current'
     /** On a heading: how many of its models are visible, drawn as a count. */
@@ -105,6 +160,9 @@ window.__ModuleLoader__.load({
     const DICTIONARIES = {
       zh: {
         locate: '定位当前模型',
+        pinTop: '置顶',
+        pinTopHint: '固定在列表最上面',
+        unpinTop: '取消置顶',
         archiveGroup: '归档折叠',
         archive: '归档折叠',
         unarchive: '取消归档折叠',
@@ -117,6 +175,9 @@ window.__ModuleLoader__.load({
       },
       en: {
         locate: 'Locate current model',
+        pinTop: 'Pin to top',
+        pinTopHint: 'Keep it at the top of the list',
+        unpinTop: 'Unpin',
         archiveGroup: 'Archived',
         archive: 'Archive',
         unarchive: 'Restore from archive',
@@ -194,7 +255,10 @@ window.__ModuleLoader__.load({
   border: 1px solid var(--dsh-fold-edge);
   border-radius: var(--dsh-fold-group-radius);
   background: var(--dsh-fold-card);
-  transition: border-color 140ms ease;
+  /* scale overshoots a little on the way up, which is what makes the pick-up
+     read as a lift rather than a resize; the drop (written inline) eases back
+     without any overshoot, so a landed card never looks still held. */
+  transition: border-color 140ms ease, scale 200ms cubic-bezier(0.2, 1.25, 0.4, 1), rotate 160ms ease, box-shadow 200ms ease, opacity 160ms ease;
   /* overflow: clip keeps scrolling and hovering inside the rounded frame, and
      creates no scroll container, so the native sticky heading still works. */
   overflow: clip;
@@ -376,12 +440,9 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
 [${ATTR_SURFACE}] [id$="-models"][${ATTR_FADE}="1"]::after {
   opacity: 1;
 }
-/* Archived providers and their synthetic archive group sit below the rest,
-   without reordering the sections the shipped picker owns. */
-[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_ARCHIVED}],
-[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
-  order: 1;
-}
+/* Archived providers and their synthetic archive group sit below the rest. Their
+   slots come from the pinned first-seen order written on each section, so no
+   rule here fixes a position. */
 /* The synthetic archive group reuses the provider frame, in quieter tones. */
 [${ATTR_SURFACE}] [id$="-models"] section[${ATTR_ARCHIVE_HEADER}] {
   --dsh-fold-group-radius: var(--dsh-fold-r-card);
@@ -664,11 +725,19 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   [${ATTR_SURFACE}] [${ATTR_LOCATE}],
   [${ATTR_SURFACE}] [id$="-models"]::after,
   section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading],
-  section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after {
+  section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading]::after,
+  [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] {
     transition: none;
   }
-  [${ATTR_SURFACE}] [${ATTR_FLASH}] > [data-menu-group-heading] {
+  [${ATTR_SURFACE}] [${ATTR_FLASH}] > [data-menu-group-heading],
+  [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_HOLDING}] > [data-menu-group-heading] {
     animation: none;
+  }
+  /* Without the lift animation the card still has to say it was picked up, so
+     the shadow and the accent edge stay; only the movement is taken away. */
+  [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_DRAGGING}] {
+    scale: 1;
+    rotate: 0deg;
   }
 }
 /* Model rows have no persistent highlight: the shipped picker keeps a
@@ -718,6 +787,56 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:hover,
 [${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_PROVIDER}] > button[role="menuitemradio"]:focus-visible {
   background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent) !important;
+}
+/* A long press on a heading picks the card up. Three states, so a press is never
+   silent: the card first sinks under the pointer, then lifts off the list and
+   follows it, and the rest of the list dims for as long as it is held. The lift
+   is drawn with the individual scale and rotate properties, so the inline
+   transform that follows the pointer can stay free of any transition. */
+[${ATTR_SURFACE}] [id$="-models"][${ATTR_DRAG_ACTIVE}] {
+  user-select: none;
+  cursor: grabbing;
+  /* While one card is lifted, the list behind it steps back: the gap it leaves
+     is easier to read, and the lifted card is the only bright thing on screen. */
+  --dsh-fold-lifted: 1;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_HOLDING}] {
+  scale: 0.985;
+  border-color: color-mix(in srgb, var(--dsh-fold-accent) 45%, var(--dsh-fold-edge));
+}
+/* The wait before the pick-up fills the heading from left to right, so the
+   press is answered at once and the user sees how much longer to hold. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_HOLDING}] > [data-menu-group-heading] {
+  cursor: grab;
+  background-image: linear-gradient(90deg, color-mix(in srgb, var(--dsh-fold-accent) 22%, transparent), color-mix(in srgb, var(--dsh-fold-accent) 8%, transparent));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  animation: dsh-fold-hold-fill ${DRAG_HOLD_MS}ms linear forwards;
+}
+@keyframes dsh-fold-hold-fill {
+  to { background-size: 100% 100%; }
+}
+/* The lift is the part that has to read as "picked up": the card grows a little,
+   leaves the surface with a wide soft shadow under it, and the edge turns
+   accent. The shadow is drawn on the section itself (not a pseudo-element) so
+   the clip on the card cannot cut it off. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_DRAGGING}] {
+  position: relative;
+  z-index: 5;
+  scale: 1.035;
+  border-color: color-mix(in srgb, var(--dsh-fold-accent) 75%, transparent);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 24%), 0 6px 12px -2px rgb(0 0 0 / 30%), 0 22px 44px -10px rgb(0 0 0 / 48%);
+}
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_DRAGGING}] > [data-menu-group-heading] {
+  cursor: grabbing;
+}
+[${ATTR_SURFACE}] [id$="-models"][${ATTR_DRAG_ACTIVE}] section[data-menu-group]:not([${ATTR_DRAGGING}]) {
+  opacity: 0.55;
+}
+/* Reading the slots has to see where the cards will rest, not where they are
+   mid-animation, so every settle is switched off for that one measurement. */
+[${ATTR_SURFACE}] [id$="-models"][${ATTR_DRAG_MEASURE}] section[data-menu-group] {
+  transition: none !important;
 }
 `
 
@@ -867,6 +986,313 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     const hiddenCountOf = (section) => rowsOf(section).filter(isModelHidden).length
 
     /**
+     * The fixed provider order. The Host reports providers in registration
+     * order, and an adapter that re-registers is deleted and re-inserted, so
+     * the shipped list shuffles itself whenever a plugin reloads, a credential
+     * changes, or the catalog is refetched. Every provider id is therefore
+     * pinned to the slot it was first seen in and keeps it for good: the two
+     * routes DSH itself puts first stay first, then the ids that have never
+     * been seen are appended in the order they first appear. A provider that
+     * disappears and comes back (a failed catalog load, a temporary sign-out)
+     * returns to its own slot instead of being treated as new.
+     *
+     * The order persists in localStorage as a plain list of provider ids. If
+     * storage is unavailable, orderMemory stays authoritative for the session.
+     */
+    let orderMemory = null
+    const readOrder = () => {
+      if (orderMemory !== null) return new Map(orderMemory)
+      const order = new Map()
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(ORDER_STORAGE_KEY) ?? '[]')
+        if (Array.isArray(parsed)) {
+          for (const id of parsed) {
+            if (typeof id === 'string' && id !== '' && !order.has(id)) order.set(id, order.size)
+          }
+        }
+      } catch {
+        // Unreadable or unavailable storage: start from the order seen now.
+      }
+      orderMemory = order
+      return new Map(order)
+    }
+    const writeOrder = (order) => {
+      orderMemory = new Map(order)
+      try {
+        window.localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify([...order.keys()]))
+      } catch {
+        // Persistence unavailable: orderMemory remains authoritative this session.
+      }
+    }
+
+    /**
+     * The providers the user pinned to the very top, newest pin first. These
+     * sit above everything else, including the two built-in routes, and they
+     * are kept apart from the add-order list so a re-seed cannot drop them.
+     */
+    let topMemory = null
+    const readTop = () => {
+      if (topMemory !== null) return [...topMemory]
+      let ids = []
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(TOP_STORAGE_KEY) ?? '[]')
+        if (Array.isArray(parsed)) ids = parsed.filter(id => typeof id === 'string' && id !== '')
+      } catch {
+        // Unreadable or unavailable storage: start empty for this session.
+      }
+      topMemory = [...new Set(ids)]
+      return [...topMemory]
+    }
+    const writeTop = (ids) => {
+      topMemory = [...new Set(ids)]
+      try {
+        window.localStorage.setItem(TOP_STORAGE_KEY, JSON.stringify(topMemory))
+      } catch {
+        // Persistence unavailable: topMemory remains authoritative this session.
+      }
+    }
+    const isTopPinned = (key) => readTop().includes(key)
+    /** Pin a provider to the top (newest pin first) or release it again. */
+    const setTopPinned = (key, pinned) => {
+      const ids = readTop().filter(id => id !== key)
+      if (pinned) ids.unshift(key)
+      writeTop(ids)
+      refreshAllMenus()
+    }
+
+    /**
+     * The arrangement the user dragged the cards into, top first. A drag writes
+     * down every card that was on screen, so the list they arranged is drawn
+     * back exactly as they left it; a provider added afterwards is not in it and
+     * therefore keeps its automatic slot, which sits above the arrangement.
+     */
+    let manualMemory = null
+    const readManual = () => {
+      if (manualMemory !== null) return [...manualMemory]
+      let ids = []
+      try {
+        const parsed = JSON.parse(window.localStorage.getItem(MANUAL_STORAGE_KEY) ?? '[]')
+        if (Array.isArray(parsed)) ids = parsed.filter(id => typeof id === 'string' && id !== '')
+      } catch {
+        // Unreadable or unavailable storage: start empty for this session.
+      }
+      manualMemory = [...new Set(ids)]
+      return [...manualMemory]
+    }
+    const writeManual = (ids) => {
+      manualMemory = [...new Set(ids)]
+      try {
+        window.localStorage.setItem(MANUAL_STORAGE_KEY, JSON.stringify(manualMemory))
+      } catch {
+        // Persistence unavailable: manualMemory remains authoritative this session.
+      }
+    }
+
+    /**
+     * The slots the menu actually draws in, given the add-order list.
+     *
+     * Add order is stored oldest first, but the list reads newest first: a
+     * provider added just now belongs at the top, where it can be found. The
+     * tiers are: what the user pinned to the top (newest pin first), then every
+     * provider nobody dragged (the two routes DSH ships first, then the rest in
+     * reverse add order), then the arrangement the user dragged the cards into.
+     * A dragged card stays where it was dropped however providers come and go;
+     * an undragged one keeps following the automatic order above it. Only ids
+     * the open menu actually draws get a slot.
+     * @param order the add-order map (id -> first-seen slot).
+     * @param keys the provider ids the open menu draws.
+     */
+    const rankMap = (order, keys) => {
+      const present = new Set(keys)
+      const ranks = new Map()
+      let next = 0
+      const claim = (key) => {
+        if (!present.has(key) || ranks.has(key)) return
+        ranks.set(key, next++)
+      }
+      const arranged = new Set(readManual())
+      for (const key of readTop()) claim(key)
+      // Whatever nobody dragged keeps the automatic tiers and stays above the
+      // arrangement, so a provider added later is still found at the top.
+      for (const key of PINNED_FIRST) if (!arranged.has(key)) claim(key)
+      for (const key of [...order.keys()].reverse()) if (!arranged.has(key)) claim(key)
+      // Ids the menu draws that no list knows about (a provider seen before the
+      // configuration answered) still need a slot; newest first among them too.
+      for (const key of [...keys].reverse()) if (!arranged.has(key)) claim(key)
+      for (const key of readManual()) claim(key)
+      return ranks
+    }
+    /**
+     * Add the ids that have no slot yet, keeping every slot already pinned.
+     * The two built-in routes are not added by anyone, so they take the head of
+     * the list whatever the Host currently reports.
+     * @returns whether anything was added.
+     */
+    const pinInto = (order, keys) => {
+      let changed = false
+      const append = (key) => {
+        if (key === '' || order.has(key)) return
+        order.set(key, order.size)
+        changed = true
+      }
+      for (const key of PINNED_FIRST) append(key)
+      for (const key of keys) append(key)
+      return changed
+    }
+    /**
+     * Pin every provider id of the open menu that has no slot yet, then hand
+     * back the whole order. `keys` is in the order the menu currently draws, so
+     * a provider's slot is the position it had the first time it was seen.
+     */
+    const pinOrder = (keys) => {
+      const order = readOrder()
+      if (pinInto(order, keys)) writeOrder(order)
+      return order
+    }
+    /**
+     * While the configured order is still being read, draw from what is already
+     * pinned and park the unknown ids behind it WITHOUT writing them down: the
+     * configured order is about to lay the list out, and whatever the menu
+     * happens to draw first must not become permanent by accident.
+     */
+    const provisionalOrder = (keys) => {
+      const order = readOrder()
+      let next = order.size
+      for (const key of keys) {
+        if (key === '' || order.has(key)) continue
+        order.set(key, next++)
+      }
+      return order
+    }
+    /**
+     * Set while the configured order has not answered yet. Only then is the
+     * observed order used provisionally; afterwards every pass pins for good.
+     */
+    let seedPending = true
+    const orderFor = (keys) => (seedPending ? provisionalOrder(keys) : pinOrder(keys))
+    /**
+     * Whether the configured order has already been applied once. Until it
+     * has, a first menu pass can only pin whatever the Host happens to report,
+     * which is exactly the order that shuffles; the configured order then
+     * replaces it, once, and never again.
+     */
+    let seededMemory = null
+    const isOrderSeeded = () => {
+      if (seededMemory !== null) return seededMemory
+      try {
+        seededMemory = window.localStorage.getItem(ORDER_SEEDED_KEY) === ORDER_SEED_VERSION
+      } catch {
+        seededMemory = false
+      }
+      return seededMemory
+    }
+    const markOrderSeeded = () => {
+      seededMemory = true
+      try {
+        window.localStorage.setItem(ORDER_SEEDED_KEY, ORDER_SEED_VERSION)
+      } catch {
+        // Persistence unavailable: seededMemory remains authoritative this session.
+      }
+    }
+    /**
+     * Take the order the providers were added in from the Host configuration:
+     * the `providers` dict of every settings namespace that owns LLM providers
+     * contributes its keys, in the order that document lists them. The first
+     * time this runs it lays the whole order out from scratch — configured
+     * routes in configured order, everything else (routes other plugins
+     * register) behind them in the order they were first seen. After that it
+     * only appends ids that are new, so a provider added later lands at the
+     * end, which is where it belongs.
+     * @returns whether the pinned order changed.
+     */
+    const seedConfiguredOrder = (keys) => {
+      rememberConfiguredKeys(keys)
+      if (keys.length === 0) return false
+      if (isOrderSeeded()) {
+        const order = readOrder()
+        if (!pinInto(order, keys)) return false
+        writeOrder(order)
+        return true
+      }
+      const seen = readOrder()
+      const next = new Map()
+      pinInto(next, keys)
+      for (const key of seen.keys()) {
+        if (!next.has(key)) next.set(key, next.size)
+      }
+      writeOrder(next)
+      markOrderSeeded()
+      return true
+    }
+    /**
+     * The configured order as last read from the Host, kept so a reset can
+     * rebuild the pinned order without another settings read. Null until the
+     * read has answered in this session.
+     */
+    let configuredKeysMemory = null
+    const rememberConfiguredKeys = (keys) => { configuredKeysMemory = [...keys] }
+    /**
+     * Throw the pinned order away and lay it out again from the configuration
+     * that was last read. `seededMemory` is cleared rather than set, so a later
+     * read in a fresh session still seeds normally; here the answer is already
+     * known, so the order is written immediately.
+     */
+    const resetOrderToConfigured = () => {
+      const keys = configuredKeysMemory ?? []
+      seededMemory = false
+      try {
+        window.localStorage.removeItem(ORDER_SEEDED_KEY)
+      } catch {
+        // Persistence unavailable: seededMemory remains authoritative this session.
+      }
+      if (keys.length === 0) {
+        // Nothing to rebuild from: drop the pinned order, and the next menu
+        // pass pins whatever it draws in the order it draws it.
+        orderMemory = new Map()
+        try {
+          window.localStorage.removeItem(ORDER_STORAGE_KEY)
+        } catch {
+          // Persistence unavailable: orderMemory remains authoritative this session.
+        }
+        return
+      }
+      const next = new Map()
+      pinInto(next, keys)
+      writeOrder(next)
+      markOrderSeeded()
+    }
+    /** The visual slot of one provider section, read back from its attribute. */
+    const rankOf = (section) => {
+      const rank = Number(section.getAttribute(ATTR_RANK))
+      return Number.isFinite(rank) ? rank : ARCHIVE_ORDER
+    }
+    /** Pin a section to one slot. The list is a flex column, so CSS order is
+     *  enough: no node is moved, and the shipped picker keeps every node it
+     *  rendered. */
+    const applyRank = (section, rank) => {
+      setAttribute(section, ATTR_RANK, String(rank))
+      if (section.style.order !== String(rank)) section.style.order = String(rank)
+    }
+    /**
+     * Every model row of one menu that is actually drawn, in the order it is
+     * drawn: its provider's pinned slot first, catalog order inside the
+     * provider. The shipped picker walks the DOM instead, which no longer
+     * matches what the user sees once the slots are pinned, so every keyboard
+     * walk in this plugin goes through here.
+     */
+    const renderedRowsOf = (container) => {
+      const rows = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')]
+        .filter(row => !row.hasAttribute(ATTR_ARCHIVE_KEY) && isRendered(row))
+      return rows
+        .map((row, index) => {
+          const section = row.closest('[data-menu-group]')
+          return { row, index, rank: section === null ? ARCHIVE_ORDER : rankOf(section) }
+        })
+        .toSorted((left, right) => left.rank - right.rank || left.index - right.index)
+        .map(entry => entry.row)
+    }
+
+    /**
      * Make a group heading operable by keyboard and say what it does. The
      * shipped heading is a plain div, so a screen reader would otherwise never
      * announce that it folds anything; `aria-expanded` is kept in step by
@@ -913,13 +1339,20 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     }
 
     /**
-     * Forget every archive and hide choice. Provider ids and model ids change
+     * Forget every archive and hide choice, and lay the provider order out
+     * again from the Host configuration. Provider ids and model ids change
      * when accounts are renamed or removed, which would otherwise leave entries
      * nobody can see and no way to reach them again; this is that escape hatch.
+     * The order is rebuilt from the configuration that was last read, so a
+     * reset returns to the order providers were added in rather than to
+     * whatever the Host happens to report right now.
      */
     const resetAll = () => {
       writeArchived(new Set())
       writeHidden(new Set())
+      writeTop([])
+      writeManual([])
+      resetOrderToConfigured()
       refreshAllMenus()
     }
 
@@ -933,6 +1366,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       const active = sections
         .map(section => ({ section, rows: rowsOf(section), key: providerKeyOf(section, rowsOf(section)) }))
         .filter(entry => entry.key !== '' && archived.has(entry.key))
+        // The archive keeps the same fixed provider order as the main list, so
+        // an archived provider does not jump around down here either.
+        .toSorted((left, right) => rankOf(left.section) - rankOf(right.section))
 
       // Show archived rows in the shipped groups while a query is typed, so
       // search still finds every model; otherwise hide them from the main list.
@@ -1016,6 +1452,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       if (!wasOpen && !isForced(container)) setAttribute(group, ATTR_COLLAPSED, '1')
       else setAttribute(group, ATTR_COLLAPSED, null)
       syncHeadingState(group)
+      // The archive group always sits below every provider, whatever slot the
+      // last provider is pinned to.
+      applyRank(group, ARCHIVE_ORDER)
       container.appendChild(group)
     }
     const currentProviderKey = (container) => {
@@ -1105,6 +1544,19 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       setAttribute(container, ATTR_SEARCHING, forced ? '' : null)
       const sections = [...container.querySelectorAll(':scope > [data-menu-group]')]
         .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER))
+
+      // Pin the providers this menu draws to their fixed slots before anything
+      // is styled, so the first open already shows the pinned order and a
+      // provider that mounts later cannot slip in ahead of an older one.
+      const drawnKeys = sections
+        .filter(section => isProviderGroup(rowsOf(section)))
+        .map(section => providerKeyOf(section, rowsOf(section)))
+      const ranks = rankMap(orderFor(drawnKeys), drawnKeys)
+      for (const section of sections) {
+        if (!isProviderGroup(rowsOf(section))) continue
+        const key = providerKeyOf(section, rowsOf(section))
+        applyRank(section, ranks.get(key) ?? ARCHIVE_ORDER)
+      }
 
       // An archived section itself is left in place but hidden: its rows are
       // moved into the synthetic archive group below, so the shipped picker
@@ -1223,6 +1675,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     /** Line glyphs for the right-click menu, drawn on a 16×16 grid. */
     const MENU_ICONS = {
       hide: 'M2 8s2.3-4.5 6-4.5S14 8 14 8s-2.3 4.5-6 4.5S2 8 2 8Z M3 13L13 3',
+      pin: 'M8 12.5V4 M4.5 7.5L8 4l3.5 3.5 M3.5 2h9',
+      unpin: 'M8 3.5V12 M4.5 8.5L8 12l3.5-3.5 M3.5 14h9',
       archive: 'M2.5 3.5h11v3h-11z M3.5 6.5v6h9v-6 M6.5 9.5h3',
       restore: 'M2.5 3.5h11v3h-11z M3.5 6.5v6h9v-6 M8 12V8.4 M6.3 10.1L8 8.4l1.7 1.7',
       list: 'M6 4.5h7 M6 8h7 M6 11.5h7 M3 4.5h1.2 M3 8h1.2 M3 11.5h1.2',
@@ -1606,6 +2060,31 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       }, 0)
     }
 
+    /**
+     * The provider cards of one menu, top first as they are drawn right now.
+     * The archive group and anything inside it are left out: they are not part
+     * of the arrangement the user can drag.
+     */
+    const drawnProviderSections = (container) => [...container.querySelectorAll(':scope > [data-menu-group]')]
+      .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER))
+      .filter(section => isProviderGroup(rowsOf(section)))
+      .filter(section => providerKeyOf(section, rowsOf(section)) !== '')
+
+    /**
+     * Write one arrangement straight onto the cards, without touching storage.
+     * Used while a drag is in flight so the list follows the pointer; the
+     * arrangement is only persisted when the drag ends. A card pinned to the
+     * top keeps its own slot: it is never part of a drag.
+     */
+    const applyArrangement = (sections, keys) => {
+      const slot = new Map(keys.map((key, index) => [key, index]))
+      for (const section of sections) {
+        const key = providerKeyOf(section, rowsOf(section))
+        if (isTopPinned(key)) continue
+        applyRank(section, slot.get(key) ?? ARCHIVE_ORDER)
+      }
+    }
+
     /** Mount the stylesheet, the observer and the delegated listeners. */
     const mount = () => {
       if (typeof document === 'undefined') return () => {}
@@ -1628,7 +2107,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             setAttribute(surface, ATTR_SURFACE, '')
             markSearchRow(surface)
           }
-          decorate(container)
+          // A card is picked up right now: its position belongs to the pointer
+          // until it is dropped, so a pass must not lay the list out again.
+          if (!container.hasAttribute(ATTR_DRAG_ACTIVE)) decorate(container)
           updateFade(container)
           if (surface === null) continue
           if (container.querySelector(':scope > [data-menu-group]') !== null) {
@@ -1645,6 +2126,254 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           state.timer = null
           run()
         }, 24)
+      }
+
+      // ---- Long-press drag of a provider card -------------------------------
+      // A press that rests on a provider heading for DRAG_HOLD_MS picks the card
+      // up; from then on the card follows the pointer, and the others part around
+      // it by rewriting the CSS order of the cards (no node is ever moved, so the
+      // Host's own handlers keep working). Moving more than DRAG_SLOP_PX before
+      // the hold elapses means the user is scrolling or clicking, and the pending
+      // pick-up is dropped.
+      /** The press that may still become a drag; null when nothing is held. */
+      let hold = null
+      /** The drag in flight; null when no card is picked up. */
+      let drag = null
+      /** When a drag just ended, so its trailing click cannot fold the group. */
+      let justDropped = false
+
+      const clearHold = () => {
+        if (hold === null) return
+        window.clearTimeout(hold.timer)
+        setAttribute(hold.section, ATTR_HOLDING, null)
+        hold = null
+      }
+
+      /** Where the dragged card sits relative to the pointer, in px. */
+      const followPointer = () => {
+        if (drag === null) return
+        const x = Math.round(drag.lastX - drag.grabX - drag.slotLeft)
+        const y = Math.round(drag.lastY - drag.grabY - drag.slotTop)
+        drag.section.style.transform = `translate(${x}px, ${y}px)`
+      }
+
+      /**
+       * How far the lifted card leans, in degrees. A card that is carried trails
+       * behind the pointer: it leans into the direction of travel, and the base
+       * lean is what the grab point asks for. The `rotate` property carries its
+       * own transition, so a fast sideways move eases into a lean and a pause
+       * lets it swing back, while the transform that follows the pointer stays
+       * free of any easing.
+       */
+      const lean = (travelled) => {
+        if (drag === null) return
+        drag.sway = drag.sway * 0.55 + travelled * 0.45
+        const angle = drag.rest + Math.max(-4, Math.min(4, drag.sway * 0.45))
+        drag.section.style.rotate = `${angle.toFixed(2)}deg`
+      }
+
+      /**
+       * Where the cards rest, with every transform this drag put on them taken
+       * off. The settles and the lifted card both move a card away from its slot,
+       * and the slots are what the next arrangement is compared against, so the
+       * transforms are lifted for this one reading and put straight back.
+       */
+      const readSlots = (container, sections) => {
+        const saved = sections.map(section => section.style.transform)
+        setAttribute(container, ATTR_DRAG_MEASURE, '')
+        for (const section of sections) section.style.transform = 'none'
+        const tops = new Map()
+        for (const section of sections) tops.set(section, section.getBoundingClientRect().top)
+        sections.forEach((section, index) => { section.style.transform = saved[index] })
+        return tops
+      }
+
+      /**
+       * Let the cards that were not picked up travel to their new slots instead
+       * of jumping there: each one is put back where it looked a moment ago and
+       * then released, so the gap opens around the lifted card.
+       */
+      const settle = (container, sections, before, after, held) => {
+        const moves = []
+        for (const section of sections) {
+          if (section === held) continue
+          const delta = (before.get(section) ?? 0) - (after.get(section) ?? 0)
+          if (delta === 0) continue
+          section.style.transform = `translateY(${Math.round(delta)}px)`
+          moves.push(section)
+        }
+        if (moves.length === 0) {
+          setAttribute(container, ATTR_DRAG_MEASURE, null)
+          return
+        }
+        laterFrame(() => {
+          setAttribute(container, ATTR_DRAG_MEASURE, null)
+          for (const section of moves) {
+            section.style.transition = `transform ${DRAG_SETTLE_MS}ms cubic-bezier(0.2, 0, 0, 1)`
+            section.style.transform = ''
+          }
+          later(() => {
+            for (const section of moves) section.style.transition = ''
+          }, DRAG_SETTLE_MS + 40)
+        })
+      }
+
+      const endDrag = (commit) => {
+        if (drag === null) return
+        const { container, sections, keys, section } = drag
+        drag = null
+        justDropped = true
+        setAttribute(container, ATTR_DRAG_ACTIVE, null)
+        setAttribute(container, ATTR_DRAG_MEASURE, null)
+        for (const item of sections) setAttribute(item, ATTR_DRAGGING, null)
+        if (commit) {
+          // Persist what is on screen top first, so the next pass draws exactly
+          // the list the user just arranged; a provider added afterwards is not
+          // in it and keeps its automatic slot above the arrangement.
+          writeManual(keys)
+        }
+        // The card has to come down from where the pointer left it, not snap from
+        // there to its slot: the slot is kept in the CSS order, so letting the
+        // transform relax is what makes it land. The lean is inline for the same
+        // reason, so it is handed back to the stylesheet as well.
+        section.style.transition = `transform ${DRAG_DROP_MS}ms ease, scale ${DRAG_DROP_MS}ms ease, rotate ${DRAG_DROP_MS}ms ease, box-shadow ${DRAG_DROP_MS}ms ease`
+        section.style.transform = ''
+        section.style.rotate = ''
+        refreshAllMenus()
+        // The click that follows a drop belongs to the drag, not to the heading.
+        later(() => { justDropped = false }, 0)
+        later(() => { section.style.transition = '' }, DRAG_DROP_MS + 40)
+      }
+
+      /**
+       * Put the dragged card where the pointer is: it takes the slot of the card
+       * whose vertical middle it has passed, and the others close the gap. The
+       * arrangement is walked in drawn order (top first), not in DOM order.
+       */
+      const moveDrag = (clientY) => {
+        if (drag === null) return
+        const { container, sections, keys, key, section } = drag
+        const from = keys.indexOf(key)
+        if (from < 0) return
+        const before = readSlots(container, sections)
+        const topOf = (id) => {
+          const item = sections.find(entry => providerKeyOf(entry, rowsOf(entry)) === id)
+          return item === undefined ? null : before.get(item) ?? null
+        }
+        let to = from
+        for (let index = 0; index < keys.length; index += 1) {
+          if (index === from) continue
+          const top = topOf(keys[index])
+          if (top === null) continue
+          const item = sections.find(entry => providerKeyOf(entry, rowsOf(entry)) === keys[index])
+          const height = item === undefined ? 0 : item.getBoundingClientRect().height
+          if (height === 0) continue
+          const middle = top + height / 2
+          // Above the dragged card, crossing a middle moves the card up to that
+          // card's slot; below it, crossing a middle moves it down past it.
+          if (index < from && clientY < middle) { to = index; break }
+          if (index > from && clientY > middle) to = index
+        }
+        if (to === from) return
+        const next = [...keys]
+        next.splice(from, 1)
+        next.splice(to, 0, key)
+        drag.keys = next
+        applyArrangement(sections, next)
+        const after = readSlots(container, sections)
+        // The lifted card's slot moved under it; the pointer has not, so the card
+        // is re-seated on the pointer before the others are released.
+        drag.slotTop = after.get(section) ?? drag.slotTop
+        followPointer()
+        settle(container, sections, before, after, section)
+      }
+
+      const beginHold = (press) => {
+        clearHold()
+        setAttribute(press.section, ATTR_HOLDING, '')
+        const timer = window.setTimeout(() => {
+          if (hold === null) return
+          const { section, container, key } = hold
+          hold = null
+          setAttribute(section, ATTR_HOLDING, null)
+          // A typed query reorders nothing: the drawn list is a search result.
+          if (isForced(container)) return
+          // A pinned card owns the top of the list; dragging it would only be
+          // undone by the next pass, so it stays where it is.
+          if (isTopPinned(key)) return
+          const sections = drawnProviderSections(container)
+          // The drawn order is the CSS order, not the DOM order: the cards have
+          // been ranked since the menu opened.
+          const drawn = [...sections].sort((left, right) => rankOf(left) - rankOf(right))
+          const keys = drawn
+            .map(item => providerKeyOf(item, rowsOf(item)))
+            .filter(id => id !== '')
+          if (!keys.includes(key)) return
+          // The grab point is measured on the card at rest, before it is lifted,
+          // so the card keeps the exact spot under the pointer it was pressed on.
+          const box = section.getBoundingClientRect()
+          const target = press.target
+          const anchor = target instanceof Element ? target.closest('[data-menu-group-heading]') : null
+          const anchorBox = anchor === null ? box : anchor.getBoundingClientRect()
+          drag = {
+            container,
+            sections: drawn,
+            keys,
+            key,
+            section,
+            grabX: press.x - box.left,
+            grabY: press.y - box.top,
+            // The slot is where the card rests without its transform, so the
+            // translate can be recomputed from the pointer alone.
+            slotLeft: box.left,
+            slotTop: box.top,
+            lastX: press.x,
+            lastY: press.y,
+            // Pressing the lower part of the card leaves less of it below the
+            // pointer, which is what the resting lean is meant to suggest.
+            rest: Math.max(-1.4, Math.min(1.4, (press.y - (anchorBox.top + anchorBox.height / 2)) / 18)),
+            sway: 0,
+          }
+          setAttribute(container, ATTR_DRAG_ACTIVE, '')
+          setAttribute(section, ATTR_DRAGGING, '')
+          applyArrangement(sections, keys)
+          followPointer()
+        }, DRAG_HOLD_MS)
+        hold = { ...press, timer }
+      }
+
+      const onDragMove = (event) => {
+        if (drag !== null) {
+          event.preventDefault()
+          event.stopPropagation()
+          const travelled = event.clientX - drag.lastX
+          drag.lastX = event.clientX
+          drag.lastY = event.clientY
+          followPointer()
+          lean(travelled)
+          moveDrag(event.clientY)
+          return
+        }
+        if (hold === null) return
+        const moved = Math.hypot(event.clientX - hold.x, event.clientY - hold.y)
+        if (moved > DRAG_SLOP_PX) clearHold()
+      }
+
+      const onDragEnd = (event) => {
+        if (drag !== null) {
+          event.preventDefault()
+          event.stopPropagation()
+          endDrag(true)
+          return
+        }
+        clearHold()
+      }
+
+      // A drag must not survive losing the pointer or the window: without a
+      // mouseup the card would stay stuck to a pointer that is no longer there.
+      const onDragCancel = () => {
+        clearHold()
+        if (drag !== null) endDrag(false)
       }
 
         /** The group a foldable heading belongs to, or null. */
@@ -1669,8 +2398,17 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           if (target.closest('[data-menu-group-heading]') !== null) event.preventDefault()
           return
         }
-        if (foldableOf(target) === null) return
+        const foldable = foldableOf(target)
+        if (foldable === null) return
         event.preventDefault()
+        if (event.button !== 0) return
+        // Only a press that lands on the heading itself may pick a card up; the
+        // model rows underneath stay clickable as the Host intends.
+        if (target.closest('[data-menu-group-heading]') === null) return
+        const { section, container } = foldable
+        const key = providerKeyOf(section, rowsOf(section))
+        if (key === '') return
+        beginHold({ section, container, key, target, x: event.clientX, y: event.clientY })
       }
 
       /** Right-click a model row to hide it, or a provider heading for actions. */
@@ -1711,8 +2449,14 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           const key = providerKeyOf(section, rows)
           if (key === '') return
           const archived = isArchived(key)
+          const pinned = isTopPinned(key)
           const at = { clientX: event.clientX, clientY: event.clientY }
           const actions = [{
+            label: translate(pinned ? 'unpinTop' : 'pinTop'),
+            hint: pinned ? undefined : translate('pinTopHint'),
+            icon: pinned ? 'unpin' : 'pin',
+            run: () => setTopPinned(key, !pinned),
+          }, {
             label: translate(archived ? 'unarchive' : 'archive'),
             hint: archived ? undefined : translate('archiveHint'),
             icon: archived ? 'restore' : 'archive',
@@ -1727,7 +2471,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           })
           // Only offered when there is something to undo, so the menu stays
           // short in the common case.
-          if (readArchived().size > 0 || readHidden().size > 0) actions.push({
+          if (readArchived().size > 0 || readHidden().size > 0 || readTop().length > 0 || readManual().length > 0) actions.push({
             label: translate('resetAll'),
             hint: translate('resetAllHint'),
             icon: 'reset',
@@ -1754,7 +2498,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             icon: 'list',
             run: () => openHiddenChecklist(at, nested),
           })
-          if (readArchived().size > 0 || readHidden().size > 0) actions.push({
+          if (readArchived().size > 0 || readHidden().size > 0 || readTop().length > 0 || readManual().length > 0) actions.push({
             label: translate('resetAll'),
             hint: translate('resetAllHint'),
             icon: 'reset',
@@ -1770,6 +2514,13 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       const onClick = (event) => {
         const target = event.target
         if (!(target instanceof Element)) return
+        // The click that ends a drag lands on the heading; it belongs to the
+        // drag, not to the fold toggle, wherever in the document it arrives.
+        if (justDropped) {
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
         if (target.closest(`[${ATTR_LOCATE}]`) !== null) {
           const surface = target.closest('[id$="-menu"]')
           const container = surface?.querySelector('[role="menu"][id$="-models"]')
@@ -1833,8 +2584,6 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 
         const foldable = foldableOf(target)
         if (foldable === null) return
-        // While a query is typed every group is open; a toggle would be undone
-        // by the next pass, so it is ignored instead of flickering.
         if (isForced(foldable.container)) return
         const { section, container } = foldable
         const collapsed = !section.hasAttribute(ATTR_COLLAPSED)
@@ -1853,7 +2602,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           search.focus({ preventScroll: true })
           return
         }
-        const next = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')].find(isRendered)
+        const next = renderedRowsOf(container)[0]
         if (next !== undefined) next.focus({ preventScroll: true })
       }
 
@@ -1868,15 +2617,14 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         if (surface === null) return
         const container = surface.querySelector('[role="menu"][id$="-models"]')
         if (container === null) return
-        // With nothing folded or archived the shipped handler is already
-        // correct, so the keystroke is left to it.
-        if (container.querySelector(`[${ATTR_COLLAPSED}], [${ATTR_ARCHIVED}]`) === null) return
+        // The pinned order makes the DOM order differ from the drawn one, so the
+        // shipped handler can no longer be trusted to walk what the user sees;
+        // this plugin owns ArrowUp/ArrowDown whenever a model list is open.
         // Archive copies are inert: they have no React fiber, so focusing one
         // cannot update the picker's highlighted index and Enter would select
         // the stale model. Skip them here; archived providers stay reachable by
         // clicking their copy or by searching.
-        const rows = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')]
-        const rendered = rows.filter(row => !row.hasAttribute(ATTR_ARCHIVE_KEY) && isRendered(row))
+        const rendered = renderedRowsOf(container)
         if (rendered.length === 0) {
           event.preventDefault()
           event.stopPropagation()
@@ -1950,6 +2698,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       observer.observe(document.body, { childList: true, subtree: true })
 
       document.addEventListener('mousedown', onMouseDown, true)
+      document.addEventListener('mousemove', onDragMove, true)
+      document.addEventListener('mouseup', onDragEnd, true)
+      window.addEventListener('blur', onDragCancel)
       document.addEventListener('contextmenu', onContextMenu, true)
       document.addEventListener('click', onClick, true)
       document.addEventListener('keydown', onKeyDown, true)
@@ -1959,23 +2710,51 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       run()
 
       // A handle for diagnosis from the page console; removed on disposal.
-      globalThis.__dshModelGroupFold = { decorate: run, request: schedule }
+      globalThis.__dshModelGroupFold = {
+        decorate: run,
+        request: schedule,
+        reset: resetAll,
+        pin: setTopPinned,
+        ranks: rankMap,
+      }
 
       return () => {
         state.disposed = true
         pluginDisposed = true
         if (state.timer !== null) window.clearTimeout(state.timer)
+        clearHold()
+        if (drag !== null) {
+          // A drag outlives nothing: leave the arrangement as it is on screen but
+          // stop owning the pointer, so disposal never writes half a drag.
+          setAttribute(drag.container, ATTR_DRAG_ACTIVE, null)
+          setAttribute(drag.container, ATTR_DRAG_MEASURE, null)
+          for (const section of drag.sections) setAttribute(section, ATTR_DRAGGING, null)
+          drag = null
+        }
         closeContextMenu()
         cancelPending()
         observer.disconnect()
         document.removeEventListener('mousedown', onMouseDown, true)
+        document.removeEventListener('mousemove', onDragMove, true)
+        document.removeEventListener('mouseup', onDragEnd, true)
+        window.removeEventListener('blur', onDragCancel)
         document.removeEventListener('contextmenu', onContextMenu, true)
         document.removeEventListener('click', onClick, true)
         document.removeEventListener('keydown', onKeyDown, true)
         document.removeEventListener('input', onInput, true)
         document.removeEventListener('scroll', onScroll, true)
         for (const section of document.querySelectorAll(`[${ATTR_MODEL_HIDDEN}]`)) section.removeAttribute(ATTR_MODEL_HIDDEN)
-        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_ARCHIVED}], [${ATTR_ARCHIVE_HEADER}], [${ATTR_ARCHIVE_SIGNATURE}], [${ATTR_ARCHIVE_KEY}], [${ATTR_ARCHIVE_OPEN}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}], [${ATTR_CURRENT}], [${ATTR_COUNT}], [${ATTR_FADE}]`)) {
+        for (const section of document.querySelectorAll(`[${ATTR_COLLAPSIBLE}], [${ATTR_COLLAPSED}], [${ATTR_PROVIDER}], [${ATTR_ARCHIVED}], [${ATTR_ARCHIVE_HEADER}], [${ATTR_ARCHIVE_SIGNATURE}], [${ATTR_ARCHIVE_KEY}], [${ATTR_ARCHIVE_OPEN}], [${ATTR_INIT}], [${ATTR_PRESEARCH}], [${ATTR_SEARCHING}], [${ATTR_SCROLL_TOP}], [${ATTR_FLASH}], [${ATTR_CURRENT}], [${ATTR_COUNT}], [${ATTR_FADE}], [${ATTR_RANK}], [${ATTR_DRAGGING}], [${ATTR_HOLDING}]`)) {
+          section.removeAttribute(ATTR_DRAGGING)
+          section.removeAttribute(ATTR_HOLDING)
+          // A card that was lifted when the plugin went away would otherwise keep
+          // its inline transform, its lean and its growth for good.
+          if (section instanceof HTMLElement) {
+            section.style.removeProperty('transform')
+            section.style.removeProperty('rotate')
+            section.style.removeProperty('scale')
+            section.style.removeProperty('transition')
+          }
           section.removeAttribute(ATTR_COLLAPSIBLE)
           section.removeAttribute(ATTR_COLLAPSED)
           section.removeAttribute(ATTR_PROVIDER)
@@ -1993,6 +2772,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           section.removeAttribute(ATTR_CURRENT)
           section.removeAttribute(ATTR_COUNT)
           section.removeAttribute(ATTR_FADE)
+          // The pinned slot is this plugin's own inline style, so turning the
+          // plugin off has to hand the shipped order back untouched.
+          section.removeAttribute(ATTR_RANK)
+          if (section instanceof HTMLElement) section.style.removeProperty('order')
         }
         // The shipped headings are only made operable for the lifetime of this
         // plugin, so every attribute this plugin added has to come back off.
@@ -2014,12 +2797,125 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       }
     }
 
+    /**
+     * The provider ids the Host configuration lists, in the order it lists
+     * them. A configuration document keeps its keys in the order they were
+     * added, so walking the `providers` dict of the settings namespaces that
+     * own LLM providers yields the order the user added their providers in.
+     *
+     * Which namespaces those are is not guessed: the Host's own configurable
+     * provider directory names the settings namespace of every provider it
+     * declares, and other plugins may carry a `providers` key of their own that
+     * has nothing to do with models. When the directory cannot be read the
+     * namespaces still have to be narrowed down somehow, and then only a `llm-`
+     * prefixed namespace with a `providers` dict is taken.
+     *
+     * @returns the configured ids in configuration order, or null when the
+     * settings read is not available here.
+     */
+    const configuredProviderKeys = async (ctx) => {
+      const settings = ctx.get?.('remote.settings')
+      if (settings === undefined || settings === null) return null
+      const describe = settings.describe
+      if (typeof describe !== 'function') return null
+      const response = await settings.describe()
+      if (response?.ok !== true) return null
+
+      const ownerNamespaces = await llmProviderNamespaces(ctx)
+
+      const keys = []
+      for (const namespace of response.value.namespaces) {
+        const ns = typeof namespace.ns === 'string' ? namespace.ns : ''
+        if (ownerNamespaces !== null && !ownerNamespaces.has(ns)) continue
+        if (ownerNamespaces === null && !ns.startsWith('llm-')) continue
+        const providers = namespace.value?.providers
+        if (providers === null || typeof providers !== 'object' || Array.isArray(providers)) continue
+        keys.push(...Object.keys(providers))
+      }
+      return keys
+    }
+
+    /**
+     * The settings namespaces that own LLM providers, according to the Host's
+     * configurable provider directory. `null` means the directory could not be
+     * read, which is different from "no namespace owns providers".
+     * @returns a set of namespace names, or null.
+     */
+    const llmProviderNamespaces = async (ctx) => {
+      try {
+        const llm = ctx.get?.('remote.llm')
+        if (llm === undefined || llm === null) return null
+        const list = llm.listConfigurableProviders
+        if (typeof list !== 'function') return null
+        const response = await llm.listConfigurableProviders()
+        if (response?.ok !== true || !Array.isArray(response.value)) return null
+        const namespaces = new Set()
+        for (const entry of response.value) {
+          if (typeof entry?.settingsNs === 'string' && entry.settingsNs !== '') namespaces.add(entry.settingsNs)
+        }
+        return namespaces
+      } catch {
+        return null
+      }
+    }
+
+    /**
+     * Lay the order out from the Host configuration, once, before any menu
+     * pass may pin anything for good. A menu opened while the read is still in
+     * flight draws from the order already pinned and parks what it does not
+     * know behind it, so the Host's registration order can never become
+     * permanent by accident.
+     *
+     * The read is polled and bounded: the settings namespace may mount after
+     * this plugin does, and a profile without it at all must not keep the
+     * order provisional forever. After the deadline the observed order becomes
+     * the pinned one.
+     */
+    const seedFromConfiguration = (ctx) => {
+      let settled = false
+      const timers = []
+      const finish = (seeded) => {
+        if (settled) return
+        settled = true
+        for (const id of timers) {
+          window.clearTimeout(id)
+          pendingTimers.delete(id)
+        }
+        seedPending = false
+        if (!seeded) return
+        const request = globalThis.__dshModelGroupFold?.request
+        if (typeof request === 'function') request()
+      }
+      let attempts = 0
+      const attempt = () => {
+        if (settled) return
+        attempts += 1
+        void (async () => {
+          try {
+            const keys = await configuredProviderKeys(ctx)
+            if (keys === null) {
+              // Not mounted yet, or never: try again until the deadline.
+              if (attempts < 15) timers.push(later(attempt, 200))
+              return
+            }
+            finish(seedConfiguredOrder(keys))
+          } catch {
+            finish(false)
+          }
+        })()
+      }
+      attempt()
+      timers.push(later(() => { finish(false) }, 4000))
+      return () => { finish(false) }
+    }
+
     /** Register the decoration for the lifetime of this client entry. */
     const apply = (ctx) => {
       ctx.effect(() => ctx.locale.register(LOCALE_NAMESPACE, DICTIONARIES), 'model-group-fold: dictionaries')
       // Bound once, then called per string, so a language switch mid-session is
       // picked up by the next menu that is opened.
       translate = ctx.locale.bind(LOCALE_NAMESPACE)
+      ctx.effect(() => seedFromConfiguration(ctx), 'model-group-fold: configured provider order')
       ctx.effect(mount, 'model-group-fold: model menu folding')
     }
 
