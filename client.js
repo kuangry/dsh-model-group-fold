@@ -1481,7 +1481,23 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      * fold decoration, the bottom fade and any right-click menu pinned to a row
      * that may have just moved or disappeared.
      */
+    /** Repaint the Magpie switch label wherever it is mounted.
+     *
+     * The switch text is otherwise only refreshed by run(), which is driven by
+     * the MutationObserver. Since the synthetic groups are now reused instead
+     * of torn down and rebuilt on every pass, toggling the mode no longer
+     * produces a mutation, so run() may never fire and the caption would keep
+     * showing the previous state ("Magpie 模式" above an already-Magpie list,
+     * or "切回原生分组" above a native one). Sync it here at the moment the
+     * mode is changed. */
+    const syncModeButtons = () => {
+      for (const button of document.querySelectorAll(`[${ATTR_MODE}]`)) {
+        installModeButton(button)
+      }
+    }
+
     const refreshAllMenus = () => {
+      syncModeButtons()
       for (const container of document.querySelectorAll('[id$="-models"][role="menu"]')) {
         decorate(container)
         updateFade(container)
