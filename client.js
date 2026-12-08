@@ -2131,8 +2131,23 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         // when it was already on screen. Groups above it scroll out of view;
         // that is the point of "locate", not a bug.
         const target = 40
-        if (Math.abs(position - target) > 4) {
-          container.scrollTop = Math.max(0, container.scrollTop + position - target)
+        const shift = position - target
+        if (Math.abs(shift) > 4) {
+          container.scrollTop = Math.max(0, container.scrollTop + shift)
+          // The host re-centres the checked row after a scroll (or the search
+          // field's focus restores its own caret position), which undoes the
+          // alignment above. Re-apply it on the next frames until the list has
+          // settled, then leave it alone.
+          let retries = 3
+          const hold = () => {
+            if (pluginDisposed || retries <= 0) return
+            retries -= 1
+            const current = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top
+            if (Math.abs(current - target) <= 4) return
+            container.scrollTop = Math.max(0, container.scrollTop + current - target)
+            laterFrame(hold)
+          }
+          laterFrame(hold)
         }
         updateFade(container)
       }))
