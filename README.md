@@ -23,6 +23,12 @@ A DeepSeek Harness Web plugin that makes each provider group in the composer's m
 - **Right-click** a provider heading for one more action, **Pin to top**: a pinned provider always leads the list (the most recent pin first), and choosing **Unpin** puts it back where it belongs.
 - **Press and hold the left button on a provider heading for about 0.3 s** to pick that card up, then drag it up or down to wherever you want it; letting go saves the arrangement. The press answers at once: the card sinks a little and its heading fills from left to right to show how much longer to hold. When the hold elapses the card lifts off the list (it grows, takes a shadow, and leans slightly as it travels), the rest of the list dims and makes room around it, and on release the card comes down from where the pointer left it into its new slot without any bounce. A pinned card cannot be dragged, and nothing can be dragged while a query is typed in the search box.
 - Ordering only sets each card's display slot — no node is moved — and the arrow keys follow the same order. The archive group always sits last.
+- **Magpie mode**: next to the "locate current model" button above the list there is a **Magpie mode** switch; click it to change the view.
+  - It only affects **providers whose name contains `magpie`** (case-insensitive); every other provider is left exactly as it is.
+  - With it on, those providers are no longer grouped by provider but by the **suffix in the model name**: every model whose suffix is `ZCode` goes into `Magpie-ZCode`, `routing group` into `Magpie-routing group`, and so on; a model with no suffix goes into `Magpie`.
+  - Model names stay exactly as they were (a suffixed one still shows its suffix), each row keeps its original price badge and selection behaviour, and clicking a row still switches to that model — the row inside a group is a copy, and the plugin forwards the click to the row it was copied from.
+  - These groups fold, pin to the top, can be long-press dragged and right-clicked to hide models, all by the same standard as the native view; a suffix group is not a provider, so it cannot be archived.
+  - The switch is not persisted: reopening the model menu always starts in the native view.
 
 ## Install
 

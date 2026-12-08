@@ -149,6 +149,30 @@ window.__ModuleLoader__.load({
     const ATTR_SEARCH_ROW = 'data-fold-search-row'
     /** On a heading this plugin made operable, so disposal can undo it. */
     const ATTR_HEADING = 'data-fold-heading'
+    /* The Magpie view: the same menu regrouped by the suffix a model name
+       carries ("GLM-5.4-Trial · ZCode" -> "ZCode"), offered next to "locate
+       current model". Only providers whose name mentions Magpie are regrouped;
+       every other provider is drawn exactly as the native view draws it. The
+       choice is never persisted: a menu that is closed and opened again starts
+       in the native grouping. */
+    const ATTR_MODE = 'data-fold-magpie-mode'
+    const ATTR_MODE_ACTIVE = 'data-fold-magpie-active'
+    const ATTR_MODE_ROW = 'data-fold-mode-row'
+    const ATTR_MAGPIE_GROUP = 'data-fold-magpie-group'
+    const ATTR_MAGPIE_KEY = 'data-fold-magpie-key'
+    const ATTR_MAGPIE_HIDDEN = 'data-fold-magpie-hidden'
+    const ATTR_MAGPIE_SOURCE = 'data-fold-magpie-source'
+    const ATTR_MAGPIE_SIGNATURE = 'data-fold-magpie-signature'
+    /** On the trailing span of a Magpie heading: the suffix, drawn as a chip. */
+    const ATTR_MAGPIE_SUFFIX = 'data-fold-magpie-suffix'
+    /** On the trailing span of a Magpie heading: the group has no suffix. */
+    const ATTR_MAGPIE_SUFFIXLESS = 'data-fold-magpie-suffixless'
+    /** Providers whose name mentions Magpie are the ones the Magpie view splits. */
+    const MAGPIE_PATTERN = /magpie/i
+    /** Where a suffix group the user pinned to the top is drawn: above every card. */
+    const TOP_RANK_BASE = -1000
+    /** Where a suffix group the user dragged is drawn: below the automatic tiers. */
+    const DRAGGED_RANK_BASE = 500000
     /** Locale namespace for every string this plugin draws. */
     const LOCALE_NAMESPACE = 'modelGroupFold'
 
@@ -172,6 +196,12 @@ window.__ModuleLoader__.load({
         hideModelHint: '不再显示在列表里',
         resetAll: '全部恢复',
         resetAllHint: '清除归档与隐藏',
+        magpieMode: 'Magpie 模式',
+        magpieModeOn: '切回原生分组',
+        magpieModeHint: '按模型名后缀分组',
+        magpieModeOnHint: '回到按供应商分组',
+        magpieSuffixless: '无后缀',
+        magpieGroupHint: '按后缀分组的 Magpie 模型',
       },
       en: {
         locate: 'Locate current model',
@@ -187,6 +217,12 @@ window.__ModuleLoader__.load({
         hideModelHint: 'Keep it out of the list',
         resetAll: 'Reset all',
         resetAllHint: 'Clear archive and hidden models',
+        magpieMode: 'Magpie mode',
+        magpieModeOn: 'Back to native grouping',
+        magpieModeHint: 'Group by model-name suffix',
+        magpieModeOnHint: 'Group by provider again',
+        magpieSuffixless: 'No suffix',
+        magpieGroupHint: 'Magpie models grouped by suffix',
       },
     }
     /**
@@ -218,6 +254,15 @@ window.__ModuleLoader__.load({
   --dsh-fold-text: var(--dsw-alias-label-primary);
   --dsh-fold-dim: var(--dsw-alias-label-secondary);
   --dsh-fold-faint: var(--dsw-alias-label-tertiary);
+  /* The suffix chip of a Magpie heading. A sky/violet pair reads as "this is a
+     tag, not a name" against both the light and the dark palette, and stays
+     apart from --dsh-fold-accent, which already means "selected". */
+  --dsh-fold-suffix: #5b8cff;
+  --dsh-fold-suffix-bg: color-mix(in srgb, #5b8cff 16%, transparent);
+  --dsh-fold-suffix-edge: color-mix(in srgb, #5b8cff 38%, transparent);
+  --dsh-fold-suffixless: var(--dsw-alias-label-tertiary);
+  --dsh-fold-suffixless-bg: color-mix(in srgb, var(--dsw-alias-label-tertiary) 14%, transparent);
+  --dsh-fold-suffixless-edge: color-mix(in srgb, var(--dsw-alias-label-tertiary) 26%, transparent);
   --dsh-fold-r-row: 6px;
   --dsh-fold-r-card: 8px;
   --dsh-fold-r-menu: 10px;
@@ -313,6 +358,46 @@ window.__ModuleLoader__.load({
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
+}
+/* The suffix that distinguishes one Magpie group from the next: a tinted chip
+   right after the shared "Magpie-" prefix. It is the only coloured word in a
+   heading, so a long list of groups can be scanned by suffix, and it never
+   borrows --dsh-fold-accent, which already means "the selected provider". A
+   group whose models carry no suffix gets the same chip in the muted text
+   level instead, so "nothing here" reads as nothing rather than as a tag.
+   The heading turns into a flex row here so a long suffix is cut inside the
+   chip: with the heading's own ellipsis the whole chip, colour included,
+   would vanish behind "Magpie-…". */
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_MAGPIE_GROUP}] > [data-menu-group-heading] {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_MAGPIE_GROUP}] > [data-menu-group-heading] > span:first-child {
+  flex: 0 0 auto;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_MAGPIE_GROUP}] > [data-menu-group-heading] > [${ATTR_MAGPIE_SUFFIX}] {
+  flex: 0 1 auto;
+  min-width: 0;
+  /* Both ends stay readable: the head says what kind of tag it is, the tail
+     says which channel it is, and the middle is what gets dropped. */
+  direction: rtl;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 1px solid var(--dsh-fold-suffix-edge);
+  border-radius: 999px;
+  background: var(--dsh-fold-suffix-bg);
+  color: var(--dsh-fold-suffix);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+[${ATTR_SURFACE}] [id$="-models"] section[${ATTR_MAGPIE_GROUP}] > [data-menu-group-heading] > [${ATTR_MAGPIE_SUFFIXLESS}] {
+  border-color: var(--dsh-fold-suffixless-edge);
+  background: var(--dsh-fold-suffixless-bg);
+  color: var(--dsh-fold-suffixless);
+  font-weight: 500;
 }
 section[data-menu-group][data-fold-collapsible="1"] > [data-menu-group-heading] {
   cursor: pointer;
@@ -714,6 +799,76 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
   opacity: 0.45;
   cursor: default;
 }
+/* The utility row holds "locate current model" and the Magpie switch side by
+   side, each taking half of it. */
+[${ATTR_SURFACE}] [${ATTR_MODE_ROW}] {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+[${ATTR_SURFACE}] [${ATTR_MODE_ROW}] > button {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--dsh-fold-r-row);
+  background: transparent;
+  color: var(--dsh-fold-dim, inherit);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}] [data-fold-mode-icon] {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--dsh-fold-faint, currentColor);
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}]:hover {
+  background: color-mix(in srgb, var(--dsh-fold-accent) 10%, transparent);
+  color: var(--dsh-fold-text, inherit);
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}]:hover [data-fold-mode-icon] {
+  color: var(--dsh-fold-accent, currentColor);
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}]:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--dsh-fold-accent);
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}]:active {
+  background: color-mix(in srgb, var(--dsh-fold-accent) 16%, transparent);
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}][aria-pressed="true"] {
+  background: color-mix(in srgb, var(--dsh-fold-accent) 12%, transparent);
+  color: var(--dsh-fold-text, inherit);
+}
+[${ATTR_SURFACE}] [${ATTR_MODE}][aria-pressed="true"] [data-fold-mode-icon] {
+  color: var(--dsh-fold-accent, currentColor);
+}
+/* A provider the Magpie view regrouped keeps its own rows in place so the
+   picker still owns them; the groups below hold the copies that are drawn. */
+[${ATTR_SURFACE}] [id$="-models"] section[data-menu-group][${ATTR_MAGPIE_HIDDEN}] {
+  display: none !important;
+}
 [${ATTR_SURFACE}] [${ATTR_FLASH}] > [data-menu-group-heading] {
   animation: dsh-fold-locate-flash 900ms ease-out;
 }
@@ -895,8 +1050,12 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 
     const visibleCountOf = (rows) => rows.reduce((total, row) => total + (isModelHidden(row) ? 0 : 1), 0)
 
-    /** The provider id of a group, read from a row's label wrapper. */
+    /** The provider id of a group, read from a row's label wrapper. A synthetic
+     *  Magpie group carries its own key instead: its rows are copies that still
+     *  point at their original provider, which is not the group they sit in. */
     const providerKeyOf = (section, rows) => {
+      const synthetic = section.getAttribute(ATTR_MAGPIE_KEY)
+      if (synthetic !== null && synthetic !== '') return synthetic
       for (const row of rows) {
         const label = row.querySelector('[data-provider-id]')
         if (label !== null) {
@@ -1282,6 +1441,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      */
     const renderedRowsOf = (container) => {
       const rows = [...container.querySelectorAll('button[role="menuitemradio"]:not([disabled])')]
+        // Archive copies are inert: the picker never rendered them, so focusing
+        // one cannot move its cursor. Magpie copies are inert too, but they are
+        // the only rows drawn in the Magpie view, so they stay in the walk and
+        // Enter is forwarded to the row they were copied from.
         .filter(row => !row.hasAttribute(ATTR_ARCHIVE_KEY) && isRendered(row))
       return rows
         .map((row, index) => {
@@ -1457,6 +1620,195 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       applyRank(group, ARCHIVE_ORDER)
       container.appendChild(group)
     }
+    /**
+     * The Magpie view. `magpieMode` is deliberately never persisted: a menu that
+     * is closed and opened again always starts in the native grouping, so the
+     * native view stays the default the user lands on.
+     */
+    let magpieMode = false
+    /** The copy drawn for each shipped row in the current Magpie pass. */
+    let magpieCopyByOrigin = new Map()
+
+    /** The suffix a model name carries: "GLM-5.4-Trial · ZCode" -> "ZCode".
+     *
+     * The last segment, not everything after the first separator: a name may
+     * carry several tags ("GPT-6 Astra · 1x（Astra-专属余额） · 星驰 Xingchi"),
+     * where the leading ones are rate or balance notes and the trailing one is
+     * the channel that actually says which group the model belongs to. Taking
+     * the whole tail would split two models of the same channel apart. */
+    const magpieSuffixOf = (row) => {
+      const parts = modelLabelOf(row).split(/\s*·\s*/).filter(part => part.trim().length > 0)
+      if (parts.length < 2) return ''
+      return parts[parts.length - 1].trim()
+    }
+
+    /** Whether a provider is one the Magpie view regroups, by name or by id. */
+    const isMagpieProvider = (section, rows) => {
+      if (MAGPIE_PATTERN.test(providerKeyOf(section, rows))) return true
+      const heading = section.querySelector(':scope > [data-menu-group-heading]')
+      return heading !== null && MAGPIE_PATTERN.test(heading.textContent ?? '')
+    }
+
+    /** The stable id of one Magpie group, and the heading it is drawn with. */
+    const magpieKeyOf = (suffix) => `Magpie-${suffix === '' ? '(none)' : suffix}`
+    // A locale bundle that does not carry the key can hand back an empty
+    // string, which would leave the suffixless group titled just "Magpie-".
+    const magpieSuffixWord = (suffix) => {
+      if (suffix !== '') return suffix
+      const word = translate('magpieSuffixless')
+      return typeof word === 'string' && word.length > 0 ? word : DICTIONARIES.zh.magpieSuffixless
+    }
+    const magpieLabelOf = (suffix) => `Magpie-${magpieSuffixWord(suffix)}`
+
+    /** Drop every synthetic Magpie group and un-hide the shipped sections. */
+    const clearMagpieGroups = (container, sections) => {
+      for (const group of container.querySelectorAll(`:scope > section[${ATTR_MAGPIE_GROUP}]`)) group.remove()
+      for (const section of sections) setAttribute(section, ATTR_MAGPIE_HIDDEN, null)
+      magpieCopyByOrigin = new Map()
+    }
+
+    /**
+     * Replace the Magpie providers of one menu with groups built from the
+     * suffix each model name carries. The shipped sections stay exactly where
+     * the picker put them and are only hidden through CSS, so React keeps every
+     * row it rendered; the groups below hold inert copies that forward to them.
+     */
+    const installMagpieGroups = (container, sections) => {
+      const forced = isForced(container)
+      const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      const buckets = new Map()
+      for (const section of sections) {
+        const rows = rowsOf(section)
+        if (!isProviderGroup(rows)) continue
+        const sourceKey = providerKeyOf(section, rows)
+        // An archived provider keeps living in the archive group; regrouping it
+        // here would show the same models twice.
+        if (!isMagpieProvider(section, rows) || isArchived(sourceKey)) {
+          setAttribute(section, ATTR_MAGPIE_HIDDEN, null)
+          continue
+        }
+        setAttribute(section, ATTR_MAGPIE_HIDDEN, '')
+        const sourceRank = rankOf(section)
+        for (const row of rows) {
+          const suffix = magpieSuffixOf(row)
+          const key = magpieKeyOf(suffix)
+          let bucket = buckets.get(key)
+          if (bucket === undefined) {
+            bucket = { key, suffix, label: magpieLabelOf(suffix), rows: [], rank: sourceRank, current: false }
+            buckets.set(key, bucket)
+          }
+          bucket.rank = Math.min(bucket.rank, sourceRank)
+          bucket.rows.push({ row, sourceKey })
+          if (row === checked) bucket.current = true
+        }
+      }
+
+      // The groups sit where their sources sat, so turning the view on does not
+      // move the Magpie models away from where they were found. A group the
+      // user pinned to the top goes above every card instead (newest pin
+      // first), and a group the user dragged keeps the arrangement it was
+      // dropped in.
+      const arranged = new Map(readManual().map((key, index) => [key, index]))
+      const ordered = [...buckets.values()].toSorted((left, right) => {
+        const tier = (bucket) => (isTopPinned(bucket.key) ? 0 : arranged.has(bucket.key) ? 1 : 2)
+        const leftTier = tier(left)
+        const rightTier = tier(right)
+        if (leftTier !== rightTier) return leftTier - rightTier
+        if (leftTier === 1) return arranged.get(left.key) - arranged.get(right.key)
+        return left.rank - right.rank || left.label.localeCompare(right.label)
+      })
+      const old = new Map()
+      for (const group of container.querySelectorAll(`:scope > section[${ATTR_MAGPIE_GROUP}]`)) {
+        old.set(group.getAttribute(ATTR_MAGPIE_KEY) ?? '', group)
+      }
+
+      const copies = new Map()
+      const kept = new Set()
+      ordered.forEach((bucket, index) => {
+        const signature = bucket.rows
+          .map(({ row, sourceKey }) => `${sourceKey}:${row.getAttribute('id') ?? row.textContent ?? ''}:${isModelHidden(row) ? 'h' : 'v'}`)
+          .join('|')
+        const previous = old.get(bucket.key)
+        let group = previous !== undefined && previous.getAttribute(ATTR_MAGPIE_SIGNATURE) === signature
+          ? previous
+          : null
+        if (group === null) {
+          previous?.remove()
+          group = document.createElement('section')
+          group.setAttribute('data-menu-group', '')
+          group.setAttribute(ATTR_MAGPIE_GROUP, '')
+          group.setAttribute(ATTR_MAGPIE_KEY, bucket.key)
+          group.setAttribute(ATTR_MAGPIE_SIGNATURE, signature)
+          group.setAttribute(ATTR_COLLAPSIBLE, '1')
+          group.setAttribute(ATTR_PROVIDER, '')
+          const heading = document.createElement('div')
+          heading.setAttribute('data-menu-group-heading', '')
+          makeHeadingOperable(heading)
+          // Two spans, not one string: the shared prefix stays in the heading
+          // text colour and the suffix that distinguishes the group is drawn as
+          // a tinted chip, so a long list of groups can be scanned by suffix.
+          const label = document.createElement('span')
+          label.textContent = 'Magpie-'
+          const suffix = document.createElement('span')
+          suffix.textContent = magpieSuffixWord(bucket.suffix)
+          suffix.setAttribute(ATTR_MAGPIE_SUFFIX, '')
+          // A suffix too long for the chip is cut in the middle, keeping both
+          // its start and its end readable: a tag like "1x（Astra-专属余额）
+          // （余额不足）" is told apart by its tail as much as by its head.
+          suffix.setAttribute('title', magpieSuffixWord(bucket.suffix))
+          if (bucket.suffix === '') suffix.setAttribute(ATTR_MAGPIE_SUFFIXLESS, '')
+          heading.appendChild(label)
+          heading.appendChild(suffix)
+          group.appendChild(heading)
+          for (const { row, sourceKey } of bucket.rows) {
+            const copy = row.cloneNode(true)
+            copy.removeAttribute('id')
+            copy.removeAttribute('data-highlighted')
+            copy.removeAttribute(ATTR_FLASH)
+            copy.setAttribute(ATTR_MAGPIE_SOURCE, sourceKey)
+            // Carry the hidden state, so a model hidden in the native view also
+            // stays out of its Magpie group.
+            setAttribute(copy, ATTR_MODEL_HIDDEN, isModelHidden(row) ? '' : null)
+            magpieOrigins.set(copy, row)
+            copies.set(row, copy)
+            group.appendChild(copy)
+          }
+          // Like the shipped groups: the one holding the selected model starts
+          // open, every other one starts folded.
+          setAttribute(group, ATTR_INIT, '')
+          setAttribute(group, ATTR_COLLAPSED, forced || bucket.current ? null : '1')
+        }
+        const heading = group.querySelector(':scope > [data-menu-group-heading]')
+        if (heading !== null) setAttribute(heading, ATTR_COUNT, String(visibleCountOf(rowsOf(group))))
+        setAttribute(group, ATTR_CURRENT, bucket.current ? '' : null)
+        setAttribute(group, ATTR_COLLAPSED, forced ? null : group.getAttribute(ATTR_COLLAPSED))
+        syncHeadingState(group)
+        // Fractional slots: the groups slot in right behind the first provider
+        // they were drawn from without stealing a whole number from anyone. A
+        // pinned group is drawn above every card, in pin order; a dragged group
+        // sits in its own band below the automatic slots but above the archive.
+        const slot = bucket.rank + (index + 1) / 1000
+        const rank = isTopPinned(bucket.key)
+          ? TOP_RANK_BASE + index
+          : arranged.has(bucket.key)
+            ? DRAGGED_RANK_BASE + arranged.get(bucket.key)
+            : slot
+        applyRank(group, rank)
+        // Only touch the DOM when the group is not already in place: an
+        // unconditional appendChild is a childList mutation on every pass, which
+        // re-arms the observer and spins the menu forever.
+        if (group.parentElement !== container) container.appendChild(group)
+        kept.add(group)
+      })
+
+      for (const group of old.values()) {
+        if (!kept.has(group)) group.remove()
+      }
+      // Rows that were not regrouped (non-Magpie providers, archived ones) must
+      // not keep a stale copy pointing at them.
+      magpieCopyByOrigin = copies
+    }
+
     const currentProviderKey = (container) => {
       const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
       if (checked === null) return ''
@@ -1466,11 +1818,17 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     }
 
     /**
-     * Map a cloned archive row back to the shipped row that owns React's
-     * focus/highlight handlers. Clones are inert; only the original row can
-     * tell the picker which model is highlighted.
+     * Map a cloned row back to the shipped row that owns React's focus and
+     * highlight handlers. Clones are inert; only the original row can tell the
+     * picker which model is highlighted. A Magpie copy is mapped straight from
+     * the origin recorded when it was made; an archive copy is found by its
+     * provider key and its position among that provider's rows.
      */
+    const magpieOrigins = new WeakMap()
+
     const originalRowFor = (copy, container) => {
+      const origin = magpieOrigins.get(copy)
+      if (origin !== undefined) return origin
       const key = copy.getAttribute(ATTR_ARCHIVE_KEY) ?? ''
       const nested = copy.closest(`section[${ATTR_ARCHIVE_KEY}]`)
       if (nested === null || key === '') return null
@@ -1542,8 +1900,12 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       const hidden = readHidden()
       const surface = surfaceOf(container)
       setAttribute(container, ATTR_SEARCHING, forced ? '' : null)
+      // Synthetic Magpie groups are reused across passes by their signature, so
+      // they are left in the DOM and taken out of the shipped-section list. With
+      // the view off there is nothing to keep, so they are dropped here.
       const sections = [...container.querySelectorAll(':scope > [data-menu-group]')]
-        .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER))
+        .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER) && !section.hasAttribute(ATTR_MAGPIE_GROUP))
+      if (!magpieMode) clearMagpieGroups(container, sections)
 
       // Pin the providers this menu draws to their fixed slots before anything
       // is styled, so the first open already shows the pinned order and a
@@ -1585,6 +1947,11 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         }
       }
 
+      // The Magpie view replaces the Magpie providers with suffix groups. The
+      // archive group is installed afterwards so an archived Magpie provider
+      // keeps showing up there instead of being regrouped twice.
+      if (magpieMode) installMagpieGroups(container, sections)
+
       installArchiveGroup(container, sections, archived)
 
       for (const section of sections) {
@@ -1620,30 +1987,91 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      folding hides the active model in its own group, this expands that group,
      reveals the checked row, scrolls it into view and pulses it briefly.
      */
-    const installLocateButton = (surface, container, locate) => {
-      if (locate !== null && locate.parentElement === container.parentElement) return locate
-      if (locate !== null) locate.remove()
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.setAttribute(ATTR_LOCATE, '')
+    const installLocateButton = (locate) => {
+      const button = locate ?? document.createElement('button')
+      if (locate === null) {
+        button.type = 'button'
+        button.setAttribute(ATTR_LOCATE, '')
+        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        icon.setAttribute('viewBox', '0 0 24 24')
+        icon.setAttribute('aria-hidden', 'true')
+        icon.setAttribute('focusable', 'false')
+        icon.setAttribute('data-fold-locate-icon', '')
+        const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+        mark.setAttribute('d', 'M12 4v3m0 10v3M4 12h3m10 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z')
+        mark.setAttribute('fill', 'none')
+        mark.setAttribute('stroke', 'currentColor')
+        mark.setAttribute('stroke-width', '1.7')
+        mark.setAttribute('stroke-linecap', 'round')
+        icon.appendChild(mark)
+        button.append(icon, document.createElement('span'))
+      }
       button.setAttribute('aria-label', translate('locate'))
-      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-      icon.setAttribute('viewBox', '0 0 24 24')
-      icon.setAttribute('aria-hidden', 'true')
-      icon.setAttribute('focusable', 'false')
-      icon.setAttribute('data-fold-locate-icon', '')
-      const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      mark.setAttribute('d', 'M12 4v3m0 10v3M4 12h3m10 0h3M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z')
-      mark.setAttribute('fill', 'none')
-      mark.setAttribute('stroke', 'currentColor')
-      mark.setAttribute('stroke-width', '1.7')
-      mark.setAttribute('stroke-linecap', 'round')
-      icon.appendChild(mark)
-      const label = document.createElement('span')
-      label.textContent = translate('locate')
-      button.append(icon, label)
-      container.parentElement.insertBefore(button, container)
+      const label = button.querySelector('span')
+      if (label !== null) label.textContent = translate('locate')
       return button
+    }
+
+    /** The switch that turns the Magpie grouping on and off for this menu. */
+    const installModeButton = (button) => {
+      const made = button ?? document.createElement('button')
+      if (button === null) {
+        made.type = 'button'
+        made.setAttribute(ATTR_MODE, '')
+        made.setAttribute('data-fold-mode-toggle', '')
+        const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+        icon.setAttribute('viewBox', '0 0 24 24')
+        icon.setAttribute('aria-hidden', 'true')
+        icon.setAttribute('focusable', 'false')
+        icon.setAttribute('data-fold-mode-icon', '')
+        const mark = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+        mark.setAttribute('d', 'M4 6h16M4 12h10M4 18h13')
+        mark.setAttribute('fill', 'none')
+        mark.setAttribute('stroke', 'currentColor')
+        mark.setAttribute('stroke-width', '1.7')
+        mark.setAttribute('stroke-linecap', 'round')
+        icon.appendChild(mark)
+        made.append(icon, document.createElement('span'))
+      }
+      const on = magpieMode
+      made.setAttribute('aria-pressed', on ? 'true' : 'false')
+      made.setAttribute('aria-label', translate(on ? 'magpieModeOn' : 'magpieMode'))
+      made.setAttribute('title', translate(on ? 'magpieModeOnHint' : 'magpieModeHint'))
+      const label = made.querySelector('span')
+      if (label !== null) label.textContent = translate(on ? 'magpieModeOn' : 'magpieMode')
+      return made
+    }
+
+    /**
+     * The utility row above the group list: "locate current model" and the
+     * Magpie switch share it, each taking half. The row is rebuilt only when it
+     * is missing or its buttons were detached by React; otherwise the existing
+     * nodes are kept so a hover or a focus is not thrown away mid-press.
+     */
+    const installUtilityRow = (surface, container) => {
+      let row = surface.querySelector(`[${ATTR_MODE_ROW}]`)
+      if (row === null) {
+        row = document.createElement('div')
+        row.setAttribute(ATTR_MODE_ROW, '')
+        surface.querySelector(`[${ATTR_LOCATE}]`)?.remove()
+        surface.querySelector(`[${ATTR_MODE}]`)?.remove()
+        row.append(
+          installLocateButton(null),
+          installModeButton(null),
+        )
+        container.parentElement.insertBefore(row, container)
+        return row
+      }
+      const locate = row.querySelector(`[${ATTR_LOCATE}]`)
+      if (locate === null) row.insertBefore(installLocateButton(null), row.firstElementChild)
+      else installLocateButton(locate)
+      const mode = row.querySelector(`[${ATTR_MODE}]`)
+      if (mode === null) row.append(installModeButton(null))
+      else installModeButton(mode)
+      if (row.parentElement !== container.parentElement || row.nextElementSibling !== container) {
+        container.parentElement.insertBefore(row, container)
+      }
+      return row
     }
 
     /** Expand the active provider, reveal the checked row and pulse it. */
@@ -2067,6 +2495,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      */
     const drawnProviderSections = (container) => [...container.querySelectorAll(':scope > [data-menu-group]')]
       .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER))
+      // In the Magpie view the drawn cards are the synthetic suffix groups, so
+      // they are what a drag arranges; the shipped Magpie sections are hidden
+      // and must not take part.
+      .filter(section => magpieMode === section.hasAttribute(ATTR_MAGPIE_GROUP))
       .filter(section => isProviderGroup(rowsOf(section)))
       .filter(section => providerKeyOf(section, rowsOf(section)) !== '')
 
@@ -2095,7 +2527,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       style.textContent = CSS
       document.head.appendChild(style)
 
-      const state = { disposed: false, timer: null }
+      const state = { disposed: false, timer: null, burst: 0, frame: true }
 
       /** One pass over every mounted model-menu container, including empty results. */
       const run = () => {
@@ -2113,9 +2545,11 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           updateFade(container)
           if (surface === null) continue
           if (container.querySelector(':scope > [data-menu-group]') !== null) {
-            installLocateButton(surface, container, surface.querySelector(`[${ATTR_LOCATE}]`))
+            installUtilityRow(surface, container)
           } else {
+            surface.querySelector(`[${ATTR_MODE_ROW}]`)?.remove()
             surface.querySelector(`[${ATTR_LOCATE}]`)?.remove()
+            surface.querySelector(`[${ATTR_MODE}]`)?.remove()
           }
         }
       }
@@ -2427,6 +2861,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           if (container === null) return
           let original = row
           if (archiveHeader !== null) original = originalRowFor(row, container) ?? row
+          else if (row.closest(`section[${ATTR_MAGPIE_GROUP}]`) !== null) {
+            original = originalRowFor(row, container) ?? row
+          }
           if (isModelHidden(original)) return
           openContextMenu(event, [{
             label: translate('hideModel'),
@@ -2456,12 +2893,15 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             hint: pinned ? undefined : translate('pinTopHint'),
             icon: pinned ? 'unpin' : 'pin',
             run: () => setTopPinned(key, !pinned),
-          }, {
+          }]
+          // A suffix group is not a provider: it cannot be archived, because the
+          // archive holds providers and the models would have nowhere to go.
+          if (!section.hasAttribute(ATTR_MAGPIE_GROUP)) actions.push({
             label: translate(archived ? 'unarchive' : 'archive'),
             hint: archived ? undefined : translate('archiveHint'),
             icon: archived ? 'restore' : 'archive',
             run: () => setArchived(key, !archived),
-          }]
+          })
           const hiddenCount = hiddenCountOf(section)
           if (hiddenCount > 0) actions.push({
             label: translate('showHidden'),
@@ -2517,6 +2957,15 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         // The click that ends a drag lands on the heading; it belongs to the
         // drag, not to the fold toggle, wherever in the document it arrives.
         if (justDropped) {
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
+        if (target.closest(`[${ATTR_MODE}]`) !== null) {
+          // The switch is never persisted: a menu reopened later starts native.
+          magpieMode = !magpieMode
+          closeContextMenu()
+          refreshAllMenus()
           event.preventDefault()
           event.stopPropagation()
           return
@@ -2582,6 +3031,19 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           return
         }
 
+        // Rows inside a Magpie suffix group are inert copies: forward the click
+        // to the shipped model row so selecting a model still works there.
+        const magpieGroup = target.closest(`section[${ATTR_MAGPIE_GROUP}]`)
+        if (magpieGroup !== null && target.closest('button[role="menuitemradio"]') !== null) {
+          const copy = target.closest('button[role="menuitemradio"]')
+          const container = magpieGroup.closest('[id$="-models"][role="menu"]')
+          const row = container === null ? null : originalRowFor(copy, container)
+          if (row !== null && !row.disabled) row.click()
+          event.preventDefault()
+          event.stopPropagation()
+          return
+        }
+
         const foldable = foldableOf(target)
         if (foldable === null) return
         if (isForced(foldable.container)) return
@@ -2610,9 +3072,23 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       const onKeyDown = (event) => {
         if (event.defaultPrevented || event.isComposing) return
         const key = event.key
-        if (key !== 'ArrowDown' && key !== 'ArrowUp') return
         const target = event.target
         if (!(target instanceof Element)) return
+        // Enter/Space on a Magpie copy has to reach the shipped row: the copy is
+        // inert, so React would never see the keystroke and nothing would be
+        // selected.
+        if (key === 'Enter' || key === ' ') {
+          const copy = target.closest(`section[${ATTR_MAGPIE_GROUP}] button[role="menuitemradio"]`)
+          if (copy === null) return
+          const container = copy.closest('[id$="-models"][role="menu"]')
+          const row = container === null ? null : originalRowFor(copy, container)
+          if (row === null || row.disabled) return
+          event.preventDefault()
+          event.stopPropagation()
+          row.click()
+          return
+        }
+        if (key !== 'ArrowDown' && key !== 'ArrowUp') return
         const surface = target.closest('[id$="-menu"]')
         if (surface === null) return
         const container = surface.querySelector('[role="menu"][id$="-models"]')
@@ -2680,6 +3156,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         for (const record of records) {
           for (const node of record.addedNodes) {
             if (!(node instanceof Element)) continue
+            // This plugin's own synthetic groups are never a reason to decorate
+            // again: they are rebuilt by the pass that is running now, so
+            // reacting to them would loop.
+            if (node.hasAttribute(ATTR_MAGPIE_GROUP) || node.hasAttribute(ATTR_ARCHIVE_HEADER)) continue
             if (node.matches('[data-menu-group]') || node.querySelector('[data-menu-group]') !== null) {
               immediate = true
               break
@@ -2690,12 +3170,30 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           if (host !== null && host.closest('[data-menu-group]') !== null) relevant = true
         }
         if (!relevant && !immediate) return
+        // A pass that keeps re-arming itself would starve the event loop and
+        // freeze the whole app. Count consecutive passes driven by the observer
+        // with no frame in between; a healthy menu settles after a few, so a
+        // burst that never settles stops decorating synchronously and waits for
+        // the next frame instead, which keeps the app usable either way.
+        state.burst = state.frame === false ? state.burst + 1 : 1
+        state.frame = false
+        if (state.burst > 8) {
+          schedule()
+          return
+        }
         // The batch that opens a menu is handled before the browser paints, so
         // the list never flashes open and then collapses.
         if (immediate) run()
         else schedule()
       })
       observer.observe(document.body, { childList: true, subtree: true })
+      // A frame callback is the cheapest proof that the event loop still turns.
+      const markFrame = () => {
+        if (state.disposed) return
+        state.frame = true
+        window.requestAnimationFrame(markFrame)
+      }
+      window.requestAnimationFrame(markFrame)
 
       document.addEventListener('mousedown', onMouseDown, true)
       document.addEventListener('mousemove', onDragMove, true)
@@ -2791,7 +3289,14 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           surface.removeAttribute(ATTR_SURFACE)
           for (const row of surface.querySelectorAll(`[${ATTR_SEARCH_ROW}]`)) row.removeAttribute(ATTR_SEARCH_ROW)
         }
-        for (const locate of document.querySelectorAll(`[${ATTR_LOCATE}]`)) locate.remove()
+        magpieMode = false
+        magpieCopyByOrigin = new Map()
+        for (const section of document.querySelectorAll(`section[${ATTR_MAGPIE_GROUP}]`)) section.remove()
+        for (const section of document.querySelectorAll(`[${ATTR_MAGPIE_HIDDEN}], [${ATTR_MAGPIE_SOURCE}]`)) {
+          section.removeAttribute(ATTR_MAGPIE_HIDDEN)
+          section.removeAttribute(ATTR_MAGPIE_SOURCE)
+        }
+        for (const locate of document.querySelectorAll(`[${ATTR_MODE_ROW}], [${ATTR_LOCATE}], [${ATTR_MODE}]`)) locate.remove()
         style.remove()
         if (globalThis.__dshModelGroupFold !== undefined) delete globalThis.__dshModelGroupFold
       }
