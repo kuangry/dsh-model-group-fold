@@ -246,6 +246,12 @@ window.__ModuleLoader__.load({
    picker follows the app's light and dark palettes (the host flips them on
    body[data-ds-dark-theme]) instead of forcing one hard-coded look. */
 [${ATTR_SURFACE}] {
+  /* The search row, the utility row and the scrolling list are all direct
+     children of the surface. Keeping the surface a column flex box lets the two
+     rows keep their fixed heights while only the list scrolls, so the search
+     field never collapses out of the top of the menu. */
+  display: flex !important;
+  flex-direction: column !important;
   --dsh-fold-accent: var(--dsw-alias-state-business-primary);
   --dsh-fold-panel: var(--dsw-specific-menu);
   --dsh-fold-card: var(--dsw-alias-bg-module-platform);
@@ -469,7 +475,12 @@ section[data-menu-group][data-fold-collapsed="1"] > button {
   box-sizing: border-box;
   display: flex;
   align-items: center;
+  /* The surface is a fixed-height flex column. Without this, a long list makes
+     the shipped search row shrink to nothing and the utility buttons end up
+     flush against the top edge with no field above them. */
+  flex: 0 0 auto !important;
   height: 32px;
+  min-height: 32px;
   margin: 0 4px 6px;
   padding: 0 10px;
   border: 1px solid var(--dsh-fold-edge);
@@ -804,8 +815,9 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
 [${ATTR_SURFACE}] [${ATTR_MODE_ROW}] {
   display: flex;
   align-items: stretch;
+  flex: 0 0 auto !important;
   gap: 6px;
-  margin: 0 0 6px;
+  margin: 0 4px 6px;
 }
 [${ATTR_SURFACE}] [${ATTR_MODE_ROW}] > button {
   flex: 1 1 0;
