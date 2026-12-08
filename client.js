@@ -2128,13 +2128,14 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const position = item.top - view.top
         // scrollIntoView({block:'nearest'}) parks a row that sits far down the
         // list at the bottom edge, with most of the menu scrolled away above
-        // it. Keep the comfortable upper placement of the native view: if the
-        // provider already sits near the top leave the scroll alone (that is
-        // the view that reads well), otherwise pull its heading up just below
-        // the top of the pane — high in the visible list, but not jammed
-        // against the edge, with a little of the previous group still shown.
-        if (position < 0 || position > view.height * 0.4) {
-          container.scrollTop = Math.max(0, container.scrollTop + position - 40)
+        // it. Pull the provider's heading up to just below the top of the pane
+        // whenever there is room to do so — "as high as it can go", not "glued
+        // to the top edge". When the list is already at its top the heading
+        // simply stays where it is, with whatever group precedes it still
+        // visible; no artificial gap is introduced.
+        const target = 40
+        if (Math.abs(position - target) > 4) {
+          container.scrollTop = Math.max(0, container.scrollTop + position - target)
         }
         updateFade(container)
       }))
