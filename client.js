@@ -2122,20 +2122,23 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       later(() => section.removeAttribute(ATTR_FLASH), 950)
       // Two frames: one to apply the expansion, one to scroll after layout.
       laterFrame(() => laterFrame(() => {
-        const anchor = section.querySelector('[data-menu-group-heading]') ?? checked
         const view = container.getBoundingClientRect()
-        const item = anchor.getBoundingClientRect()
-        const position = item.top - view.top
-        // scrollIntoView({block:'nearest'}) parks a row that sits far down the
-        // list at the bottom edge, with most of the menu scrolled away above
-        // it. Pull the provider's heading up to just below the top of the pane
-        // whenever there is room to do so — "as high as it can go", not "glued
-        // to the top edge". When the list is already at its top the heading
-        // simply stays where it is, with whatever group precedes it still
-        // visible; no artificial gap is introduced.
-        const target = 40
-        if (Math.abs(position - target) > 4) {
-          container.scrollTop = Math.max(0, container.scrollTop + position - target)
+        const item = checked.getBoundingClientRect()
+        const above = item.top - view.top
+        const below = view.bottom - item.bottom
+        // Leave the list exactly where it is when the checked model is already
+        // on screen. Jumping the provider's heading to the top just to "locate"
+        // a model that is plainly visible throws away the groups above it (for
+        // example the built-in DeepSeek account) and makes the menu look broken.
+        // Only scroll when the row is clipped: pull it up if it is above the
+        // viewport, or bring its provider heading up if it is below the fold.
+        if (above < 4 || below < 4) {
+          const anchor = above < 4 ? checked : (section.querySelector('[data-menu-group-heading]') ?? checked)
+          const position = anchor.getBoundingClientRect().top - view.top
+          const target = 40
+          if (Math.abs(position - target) > 4) {
+            container.scrollTop = Math.max(0, container.scrollTop + position - target)
+          }
         }
         updateFade(container)
       }))
