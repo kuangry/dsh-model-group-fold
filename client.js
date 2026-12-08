@@ -2122,23 +2122,17 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       later(() => section.removeAttribute(ATTR_FLASH), 950)
       // Two frames: one to apply the expansion, one to scroll after layout.
       laterFrame(() => laterFrame(() => {
+        const anchor = section.querySelector('[data-menu-group-heading]') ?? checked
         const view = container.getBoundingClientRect()
-        const item = checked.getBoundingClientRect()
-        const above = item.top - view.top
-        const below = view.bottom - item.bottom
-        // Leave the list exactly where it is when the checked model is already
-        // on screen. Jumping the provider's heading to the top just to "locate"
-        // a model that is plainly visible throws away the groups above it (for
-        // example the built-in DeepSeek account) and makes the menu look broken.
-        // Only scroll when the row is clipped: pull it up if it is above the
-        // viewport, or bring its provider heading up if it is below the fold.
-        if (above < 4 || below < 4) {
-          const anchor = above < 4 ? checked : (section.querySelector('[data-menu-group-heading]') ?? checked)
-          const position = anchor.getBoundingClientRect().top - view.top
-          const target = 40
-          if (Math.abs(position - target) > 4) {
-            container.scrollTop = Math.max(0, container.scrollTop + position - target)
-          }
+        const item = anchor.getBoundingClientRect()
+        const position = item.top - view.top
+        // Pull the active provider's heading up to just below the top of the
+        // pane on every locate, so the model being used is easy to spot even
+        // when it was already on screen. Groups above it scroll out of view;
+        // that is the point of "locate", not a bug.
+        const target = 40
+        if (Math.abs(position - target) > 4) {
+          container.scrollTop = Math.max(0, container.scrollTop + position - target)
         }
         updateFade(container)
       }))
