@@ -1921,7 +1921,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      */
     const decorate = (container) => {
       const forced = isForced(container)
+      const checkedRow = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
       const current = currentProviderKey(container)
+      for (const row of container.querySelectorAll('button[role="menuitemradio"][data-fold-current]')) row.removeAttribute('data-fold-current')
+      if (checkedRow !== null) setAttribute(checkedRow, 'data-fold-current', '')
       const wasSearching = container.hasAttribute(ATTR_SEARCHING)
       const wasForced = wasSearching
       const archived = readArchived()
@@ -2102,11 +2105,32 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       return row
     }
 
+    /** Find the row the user actually checks. The host only sets aria-checked
+     *  on the row React rendered; hidden rows (a Magpie origin, or a row inside
+     *  a folded group) can still be the selected model, so fall back to the
+     *  recorded current model id and match it by data-provider-id/data-model-id.
+     *  Return both that row and the visible copy the user can actually see. */
+    const checkedRowOf = (container) => {
+      let checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      if (checked === null) {
+        // The host keeps the selected model in its store; the plugin is not
+        // allowed to reach arbitrary services, but the group that owns the
+        // current model is the one marked by decorate() on each pass.
+        const marked = [...container.querySelectorAll('button[role="menuitemradio"][data-fold-current]')]
+        if (marked.length > 0) checked = marked[0]
+      }
+      if (checked === null) return null
+      const origin = originalRowFor(checked, container) ?? checked
+      const copy = magpieCopyByOrigin.get(origin) ?? checked
+      return { origin, copy }
+    }
+
     /** Expand the active provider, reveal the checked row and pulse it. */
     const locateCurrent = (container) => {
-      const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
-      if (checked === null) return
-      let section = checked.closest('[data-menu-group]')
+      const found = checkedRowOf(container)
+      if (found === null) return
+      let { origin, copy } = found
+      let section = copy.closest('[data-menu-group]')
       if (section === null) return
       // An archived provider's original section is hidden; unarchive it so the
       // located row actually becomes visible and can be scrolled into view.
@@ -2114,23 +2138,28 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         const key = providerKeyOf(section, rowsOf(section))
         if (key !== '') setArchived(key, false)
         decorate(container)
-        const visible = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
-        section = visible?.closest('[data-menu-group]') ?? section
+        const next = checkedRowOf(container)
+        if (next !== null) ({ origin, copy } = next)
+        section = copy.closest('[data-menu-group]') ?? section
       }
       setAttribute(section, ATTR_COLLAPSED, null)
       setAttribute(section, ATTR_FLASH, '')
       later(() => section.removeAttribute(ATTR_FLASH), 950)
       // Two frames: one to apply the expansion, one to scroll after layout.
       laterFrame(() => laterFrame(() => {
-        const anchor = section.querySelector('[data-menu-group-heading]') ?? checked
+        const anchor = section.querySelector('[data-menu-group-heading]') ?? copy
         const view = container.getBoundingClientRect()
         const item = anchor.getBoundingClientRect()
-        const position = item.top - view.top
-        // Pull the active provider's heading up to just below the top of the
-        // pane on every locate, so the model being used is easy to spot even
-        // when it was already on screen. Groups above it scroll out of view;
-        // that is the point of "locate", not a bug.
-        const target = 40
+        // Headings are sticky, so while the group is anywhere on screen its
+        // heading is pinned at top: 0 of the scroll port and its rect reports
+        // position ~0 whether the group is first or last. Measure the SECTION
+        // instead so an already-visible group still scrolls flush to the top.
+        const position = section.getBoundingClientRect().top - view.top
+        // Pull the active provider's heading flush with the top of the list on
+        // every locate. Leaving even one collapsed group's worth of space above
+        // it (the old target of 40px) kept that group on screen, which is the
+        // exact opposite of what "locate" is asked to do here.
+        const target = 0
         const shift = position - target
         if (Math.abs(shift) > 4) {
           container.scrollTop = Math.max(0, container.scrollTop + shift)
@@ -2142,7 +2171,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           const hold = () => {
             if (pluginDisposed || retries <= 0) return
             retries -= 1
-            const current = anchor.getBoundingClientRect().top - container.getBoundingClientRect().top
+            const current = section.getBoundingClientRect().top - container.getBoundingClientRect().top
             if (Math.abs(current - target) <= 4) return
             container.scrollTop = Math.max(0, container.scrollTop + current - target)
             laterFrame(hold)
@@ -3025,9 +3054,12 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           return
         }
         if (target.closest(`[${ATTR_LOCATE}]`) !== null) {
-          const surface = target.closest('[id$="-menu"]')
-          const container = surface?.querySelector('[role="menu"][id$="-models"]')
-          if (container instanceof Element) locateCurrent(container)
+          // The button lives in a utility row next to the menu card, not inside
+          // it. Walking up from the button never reaches the card, so resolve
+          // the container from the row's next sibling instead.
+          const row = target.closest(`[${ATTR_MODE_ROW}]`)
+          const container = row?.nextElementSibling
+          if (container instanceof Element && container.matches('[role="menu"][id$="-models"]')) locateCurrent(container)
           event.preventDefault()
           event.stopPropagation()
           return
@@ -3321,6 +3353,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           section.removeAttribute(ATTR_SEARCHING)
           section.removeAttribute(ATTR_SCROLL_TOP)
           section.removeAttribute(ATTR_FLASH)
+          for (const row of section.querySelectorAll('button[role="menuitemradio"][data-fold-current]')) row.removeAttribute('data-fold-current')
           section.removeAttribute(ATTR_CURRENT)
           section.removeAttribute(ATTR_COUNT)
           section.removeAttribute(ATTR_FADE)
