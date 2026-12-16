@@ -169,10 +169,6 @@ window.__ModuleLoader__.load({
     const ATTR_MAGPIE_SUFFIXLESS = 'data-fold-magpie-suffixless'
     /** Providers whose name mentions Magpie are the ones the Magpie view splits. */
     const MAGPIE_PATTERN = /magpie/i
-    /** Where a suffix group the user pinned to the top is drawn: above every card. */
-    const TOP_RANK_BASE = -1000
-    /** Where a suffix group the user dragged is drawn: below the automatic tiers. */
-    const DRAGGED_RANK_BASE = 500000
     /** Locale namespace for every string this plugin draws. */
     const LOCALE_NAMESPACE = 'modelGroupFold'
 
@@ -1237,23 +1233,27 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      * back exactly as they left it; a provider added afterwards is not in it and
      * therefore keeps its automatic slot, which sits above the arrangement.
      */
-    let manualMemory = null
-    const readManual = () => {
-      if (manualMemory !== null) return [...manualMemory]
+    const manualMemory = new Map()
+    const manualStorageKey = (magpie) => magpie ? `${MANUAL_STORAGE_KEY}:magpie` : MANUAL_STORAGE_KEY
+    const readManual = (magpie = false) => {
+      if (manualMemory.has(magpie)) return [...manualMemory.get(magpie)]
       let ids = []
       try {
-        const parsed = JSON.parse(window.localStorage.getItem(MANUAL_STORAGE_KEY) ?? '[]')
+        // Older versions stored both views together. Use that arrangement until
+        // this view is dragged for the first time, then persist it separately.
+        const stored = window.localStorage.getItem(manualStorageKey(magpie))
+        const parsed = JSON.parse(stored ?? (magpie ? JSON.stringify(readManual()) : '[]'))
         if (Array.isArray(parsed)) ids = parsed.filter(id => typeof id === 'string' && id !== '')
       } catch {
         // Unreadable or unavailable storage: start empty for this session.
       }
-      manualMemory = [...new Set(ids)]
-      return [...manualMemory]
+      manualMemory.set(magpie, [...new Set(ids)])
+      return [...manualMemory.get(magpie)]
     }
-    const writeManual = (ids) => {
-      manualMemory = [...new Set(ids)]
+    const writeManual = (ids, magpie = false) => {
+      manualMemory.set(magpie, [...new Set(ids)])
       try {
-        window.localStorage.setItem(MANUAL_STORAGE_KEY, JSON.stringify(manualMemory))
+        window.localStorage.setItem(manualStorageKey(magpie), JSON.stringify(manualMemory.get(magpie)))
       } catch {
         // Persistence unavailable: manualMemory remains authoritative this session.
       }
@@ -1273,7 +1273,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      * @param order the add-order map (id -> first-seen slot).
      * @param keys the provider ids the open menu draws.
      */
-    const rankMap = (order, keys) => {
+    const rankMap = (order, keys, manual = readManual()) => {
       const present = new Set(keys)
       const ranks = new Map()
       let next = 0
@@ -1281,7 +1281,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         if (!present.has(key) || ranks.has(key)) return
         ranks.set(key, next++)
       }
-      const arranged = new Set(readManual())
+      const arranged = new Set(manual)
       for (const key of readTop()) claim(key)
       // Whatever nobody dragged keeps the automatic tiers and stays above the
       // arrangement, so a provider added later is still found at the top.
@@ -1290,7 +1290,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       // Ids the menu draws that no list knows about (a provider seen before the
       // configuration answered) still need a slot; newest first among them too.
       for (const key of [...keys].reverse()) if (!arranged.has(key)) claim(key)
-      for (const key of readManual()) claim(key)
+      for (const key of manual) claim(key)
       return ranks
     }
     /**
@@ -1543,6 +1543,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       writeHidden(new Set())
       writeTop([])
       writeManual([])
+      writeManual([], true)
       resetOrderToConfigured()
       refreshAllMenus()
     }
@@ -1736,15 +1737,8 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       // user pinned to the top goes above every card instead (newest pin
       // first), and a group the user dragged keeps the arrangement it was
       // dropped in.
-      const arranged = new Map(readManual().map((key, index) => [key, index]))
-      const ordered = [...buckets.values()].toSorted((left, right) => {
-        const tier = (bucket) => (isTopPinned(bucket.key) ? 0 : arranged.has(bucket.key) ? 1 : 2)
-        const leftTier = tier(left)
-        const rightTier = tier(right)
-        if (leftTier !== rightTier) return leftTier - rightTier
-        if (leftTier === 1) return arranged.get(left.key) - arranged.get(right.key)
-        return left.rank - right.rank || left.label.localeCompare(right.label)
-      })
+      const ordered = [...buckets.values()].toSorted((left, right) =>
+        left.rank - right.rank || left.label.localeCompare(right.label))
       const old = new Map()
       for (const group of container.querySelectorAll(`:scope > section[${ATTR_MAGPIE_GROUP}]`)) {
         old.set(group.getAttribute(ATTR_MAGPIE_KEY) ?? '', group)
@@ -1811,17 +1805,10 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         setAttribute(group, ATTR_CURRENT, bucket.current ? '' : null)
         setAttribute(group, ATTR_COLLAPSED, forced ? null : group.getAttribute(ATTR_COLLAPSED))
         syncHeadingState(group)
-        // Fractional slots: the groups slot in right behind the first provider
-        // they were drawn from without stealing a whole number from anyone. A
-        // pinned group is drawn above every card, in pin order; a dragged group
-        // sits in its own band below the automatic slots but above the archive.
-        const slot = bucket.rank + (index + 1) / 1000
-        const rank = isTopPinned(bucket.key)
-          ? TOP_RANK_BASE + index
-          : arranged.has(bucket.key)
-            ? DRAGGED_RANK_BASE + arranged.get(bucket.key)
-            : slot
-        applyRank(group, rank)
+        // Start at the source's automatic slot. The complete visible list is
+        // ranked together below, so suffix groups and ordinary providers can
+        // keep exactly the interleaved order shown during a drag.
+        applyRank(group, bucket.rank + (index + 1) / 1000)
         // Only touch the DOM when the group is not already in place: an
         // unconditional appendChild is a childList mutation on every pass, which
         // re-arms the observer and spins the menu forever.
@@ -1984,6 +1971,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       if (magpieMode) installMagpieGroups(container, sections)
 
       installArchiveGroup(container, sections, archived)
+      if (magpieMode) applyMagpieArrangement(container)
 
       for (const section of sections) {
         const rows = rowsOf(section)
@@ -2578,12 +2566,22 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      */
     const drawnProviderSections = (container) => [...container.querySelectorAll(':scope > [data-menu-group]')]
       .filter(section => !section.hasAttribute(ATTR_ARCHIVE_HEADER))
-      // In the Magpie view the drawn cards are the synthetic suffix groups, so
-      // they are what a drag arranges; the shipped Magpie sections are hidden
-      // and must not take part.
-      .filter(section => magpieMode === section.hasAttribute(ATTR_MAGPIE_GROUP))
+      // Both suffix groups and ordinary providers remain visible in Magpie
+      // mode. Hidden origins and archived providers cannot be drop targets.
+      .filter(section => !section.hasAttribute(ATTR_MAGPIE_HIDDEN)
+        && !section.hasAttribute(ATTR_ARCHIVED) && isRendered(section))
       .filter(section => isProviderGroup(rowsOf(section)))
       .filter(section => providerKeyOf(section, rowsOf(section)) !== '')
+
+    /** Rank every visible card together, using only this view's saved order. */
+    const applyMagpieArrangement = (container) => {
+      const visible = drawnProviderSections(container)
+        .sort((left, right) => rankOf(left) - rankOf(right))
+      const keys = visible.map(section => providerKeyOf(section, rowsOf(section)))
+      const automatic = new Map([...keys].reverse().map((key, index) => [key, index]))
+      const ranks = rankMap(automatic, keys, readManual(true))
+      for (const section of visible) applyRank(section, ranks.get(providerKeyOf(section, rowsOf(section))))
+    }
 
     /**
      * Write one arrangement straight onto the cards, without touching storage.
@@ -2592,10 +2590,11 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      * top keeps its own slot: it is never part of a drag.
      */
     const applyArrangement = (sections, keys) => {
-      const slot = new Map(keys.map((key, index) => [key, index]))
+      const pinned = keys.filter(isTopPinned)
+      const slot = new Map([...pinned, ...keys.filter(key => !isTopPinned(key))]
+        .map((key, index) => [key, index]))
       for (const section of sections) {
         const key = providerKeyOf(section, rowsOf(section))
-        if (isTopPinned(key)) continue
         applyRank(section, slot.get(key) ?? ARCHIVE_ORDER)
       }
     }
@@ -2658,6 +2657,62 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       let drag = null
       /** When a drag just ended, so its trailing click cannot fold the group. */
       let justDropped = false
+      let dragScrollFrame = null
+      let dragScrollTime = null
+
+      const stopDragScroll = () => {
+        if (dragScrollFrame !== null) window.cancelAnimationFrame(dragScrollFrame)
+        dragScrollFrame = null
+        dragScrollTime = null
+      }
+
+      /** Scroll only the menu, faster as the pointer approaches either edge. */
+      const dragScrollSpeed = () => {
+        if (drag === null) return 0
+        const { container, lastX, lastY } = drag
+        const box = container.getBoundingClientRect()
+        const top = box.top + container.clientTop
+        const bottom = top + container.clientHeight
+        const edge = Math.min(48, container.clientHeight / 3)
+        if (edge <= 0 || lastX < box.left - 32 || lastX > box.right + 32) return 0
+        const maximum = Math.max(0, container.scrollHeight - container.clientHeight)
+        if (lastY < top + edge && container.scrollTop > 0) {
+          return -600 * Math.min(1, (top + edge - lastY) / edge)
+        }
+        if (lastY > bottom - edge && container.scrollTop < maximum) {
+          return 600 * Math.min(1, (lastY - bottom + edge) / edge)
+        }
+        return 0
+      }
+
+      // Keep going while the pointer rests at an edge; mousemove alone cannot
+      // reveal offscreen drop targets. Every frame also updates the lifted card
+      // and the landing slot using the newly scrolled viewport coordinates.
+      const scrollDrag = (time) => {
+        dragScrollFrame = null
+        if (drag === null || state.disposed) { stopDragScroll(); return }
+        if (!drag.container.isConnected) { endDrag(false); return }
+        const speed = dragScrollSpeed()
+        if (speed === 0) { stopDragScroll(); return }
+        const elapsed = dragScrollTime === null ? 1000 / 60 : Math.min(32, time - dragScrollTime)
+        dragScrollTime = time
+        const { container, sections, section } = drag
+        const previous = container.scrollTop
+        const maximum = Math.max(0, container.scrollHeight - container.clientHeight)
+        container.scrollTop = Math.max(0, Math.min(maximum, previous + speed * elapsed / 1000))
+        if (container.scrollTop === previous) { stopDragScroll(); return }
+        const slots = readSlots(container, sections)
+        drag.slotTop = slots.get(section) ?? drag.slotTop
+        setAttribute(container, ATTR_DRAG_MEASURE, null)
+        followPointer()
+        moveDrag(drag.lastY)
+        updateDragScroll()
+      }
+
+      const updateDragScroll = () => {
+        if (dragScrollSpeed() === 0) { stopDragScroll(); return }
+        if (dragScrollFrame === null) dragScrollFrame = window.requestAnimationFrame(scrollDrag)
+      }
 
       const clearHold = () => {
         if (hold === null) return
@@ -2736,6 +2791,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       }
 
       const endDrag = (commit) => {
+        stopDragScroll()
         if (drag === null) return
         const { container, sections, keys, section } = drag
         drag = null
@@ -2747,7 +2803,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           // Persist what is on screen top first, so the next pass draws exactly
           // the list the user just arranged; a provider added afterwards is not
           // in it and keeps its automatic slot above the arrangement.
-          writeManual(keys)
+          writeManual(keys, magpieMode)
         }
         // The card has to come down from where the pointer left it, not snap from
         // there to its slot: the slot is kept in the CSS order, so letting the
@@ -2791,7 +2847,13 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           if (index < from && clientY < middle) { to = index; break }
           if (index > from && clientY > middle) to = index
         }
-        if (to === from) return
+        // A regular card can move anywhere below the pinned prefix, but must
+        // not preview a position that the pinned order would undo on drop.
+        to = Math.max(keys.filter(isTopPinned).length, to)
+        if (to === from) {
+          setAttribute(container, ATTR_DRAG_MEASURE, null)
+          return
+        }
         const next = [...keys]
         next.splice(from, 1)
         next.splice(to, 0, key)
@@ -2854,7 +2916,11 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           setAttribute(container, ATTR_DRAG_ACTIVE, '')
           setAttribute(section, ATTR_DRAGGING, '')
           applyArrangement(sections, keys)
+          const slots = readSlots(container, sections)
+          drag.slotTop = slots.get(section) ?? drag.slotTop
+          setAttribute(container, ATTR_DRAG_MEASURE, null)
           followPointer()
+          updateDragScroll()
         }, DRAG_HOLD_MS)
         hold = { ...press, timer }
       }
@@ -2869,6 +2935,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           followPointer()
           lean(travelled)
           moveDrag(event.clientY)
+          updateDragScroll()
           return
         }
         if (hold === null) return
@@ -2994,7 +3061,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           })
           // Only offered when there is something to undo, so the menu stays
           // short in the common case.
-          if (readArchived().size > 0 || readHidden().size > 0 || readTop().length > 0 || readManual().length > 0) actions.push({
+          if (readArchived().size > 0 || readHidden().size > 0 || readTop().length > 0 || readManual().length > 0 || readManual(true).length > 0) actions.push({
             label: translate('resetAll'),
             hint: translate('resetAllHint'),
             icon: 'reset',
@@ -3021,7 +3088,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             icon: 'list',
             run: () => openHiddenChecklist(at, nested),
           })
-          if (readArchived().size > 0 || readHidden().size > 0 || readTop().length > 0 || readManual().length > 0) actions.push({
+          if (readArchived().size > 0 || readHidden().size > 0 || readTop().length > 0 || readManual().length > 0 || readManual(true).length > 0) actions.push({
             label: translate('resetAll'),
             hint: translate('resetAllHint'),
             icon: 'reset',
@@ -3307,6 +3374,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         pluginDisposed = true
         if (state.timer !== null) window.clearTimeout(state.timer)
         clearHold()
+        stopDragScroll()
         if (drag !== null) {
           // A drag outlives nothing: leave the arrangement as it is on screen but
           // stop owning the pointer, so disposal never writes half a drag.
