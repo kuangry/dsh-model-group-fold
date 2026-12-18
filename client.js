@@ -1658,6 +1658,17 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     /** The copy drawn for each shipped row in the current Magpie pass. */
     let magpieCopyByOrigin = new Map()
 
+    /** React's original rows own selection; reused copies may still be stale. */
+    const checkedOriginOf = (container) => {
+      const rows = [...container.querySelectorAll(':scope > [data-menu-group]')]
+        .filter(section => !section.hasAttribute(ATTR_MAGPIE_GROUP)
+          && !section.hasAttribute(ATTR_ARCHIVE_HEADER))
+        .flatMap(rowsOf)
+      return rows.find(row => row.getAttribute('aria-checked') === 'true')
+        ?? rows.find(row => row.hasAttribute(ATTR_CURRENT))
+        ?? null
+    }
+
     /** The suffix a model name carries: "GLM-5.4-Trial · ZCode" -> "ZCode".
      *
      * The last segment, not everything after the first separator: a name may
@@ -1704,7 +1715,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      */
     const installMagpieGroups = (container, sections) => {
       const forced = isForced(container)
-      const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      const checked = checkedOriginOf(container)
       const buckets = new Map()
       for (const section of sections) {
         const rows = rowsOf(section)
@@ -1791,8 +1802,6 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
             // Carry the hidden state, so a model hidden in the native view also
             // stays out of its Magpie group.
             setAttribute(copy, ATTR_MODEL_HIDDEN, isModelHidden(row) ? '' : null)
-            magpieOrigins.set(copy, row)
-            copies.set(row, copy)
             group.appendChild(copy)
           }
           // Like the shipped groups: the one holding the selected model starts
@@ -1800,6 +1809,16 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
           setAttribute(group, ATTR_INIT, '')
           setAttribute(group, ATTR_COLLAPSED, forced || bucket.current ? null : '1')
         }
+        // Rebuild both directions even when the signature lets us keep the DOM.
+        // React can replace a source node or change selection without changing
+        // that signature; locate and click forwarding must use the current row.
+        rowsOf(group).forEach((copy, index) => {
+          const { row } = bucket.rows[index]
+          magpieOrigins.set(copy, row)
+          copies.set(row, copy)
+          setAttribute(copy, 'aria-checked', row === checked ? 'true' : 'false')
+          setAttribute(copy, ATTR_CURRENT, row === checked ? '' : null)
+        })
         const heading = group.querySelector(':scope > [data-menu-group-heading]')
         if (heading !== null) setAttribute(heading, ATTR_COUNT, String(visibleCountOf(rowsOf(group))))
         setAttribute(group, ATTR_CURRENT, bucket.current ? '' : null)
@@ -1825,7 +1844,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
     }
 
     const currentProviderKey = (container) => {
-      const checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      const checked = checkedOriginOf(container)
       if (checked === null) return ''
       const label = checked.querySelector('[data-provider-id]')
       if (label === null) return ''
@@ -1908,7 +1927,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
      */
     const decorate = (container) => {
       const forced = isForced(container)
-      const checkedRow = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
+      const checkedRow = checkedOriginOf(container)
       const current = currentProviderKey(container)
       for (const row of container.querySelectorAll('button[role="menuitemradio"][data-fold-current]')) row.removeAttribute('data-fold-current')
       if (checkedRow !== null) setAttribute(checkedRow, 'data-fold-current', '')
@@ -2093,23 +2112,12 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
       return row
     }
 
-    /** Find the row the user actually checks. The host only sets aria-checked
-     *  on the row React rendered; hidden rows (a Magpie origin, or a row inside
-     *  a folded group) can still be the selected model, so fall back to the
-     *  recorded current model id and match it by data-provider-id/data-model-id.
-     *  Return both that row and the visible copy the user can actually see. */
+    /** Resolve the selected original to its displayed row, even in a folded
+     *  Magpie group. A synthetic row never overrides React's selection. */
     const checkedRowOf = (container) => {
-      let checked = container.querySelector('button[role="menuitemradio"][aria-checked="true"]')
-      if (checked === null) {
-        // The host keeps the selected model in its store; the plugin is not
-        // allowed to reach arbitrary services, but the group that owns the
-        // current model is the one marked by decorate() on each pass.
-        const marked = [...container.querySelectorAll('button[role="menuitemradio"][data-fold-current]')]
-        if (marked.length > 0) checked = marked[0]
-      }
-      if (checked === null) return null
-      const origin = originalRowFor(checked, container) ?? checked
-      const copy = magpieCopyByOrigin.get(origin) ?? checked
+      const origin = checkedOriginOf(container)
+      if (origin === null) return null
+      const copy = magpieCopyByOrigin.get(origin) ?? origin
       return { origin, copy }
     }
 
@@ -2131,6 +2139,7 @@ body > [${ATTR_CONTEXT_MENU}] .dsh-fold-check.is-checked::after {
         section = copy.closest('[data-menu-group]') ?? section
       }
       setAttribute(section, ATTR_COLLAPSED, null)
+      syncHeadingState(section)
       setAttribute(section, ATTR_FLASH, '')
       later(() => section.removeAttribute(ATTR_FLASH), 950)
       // Two frames: one to apply the expansion, one to scroll after layout.
